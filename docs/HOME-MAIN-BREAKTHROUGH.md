@@ -213,4 +213,7 @@ encB/encA + token）拿到 device 的 enc 输入与逐轮状态，发现 3/24 �
 - `fixtures/home_main_M_vectors.json`（16 条真 M，仅 enc 输出+哈希，无设备 ID）、
   `fixtures/seam_len_vectors.json`（6 path 的 seam/K）。
 - 代码改动：`enc_input.py`（`enc_input_A` nz→**nzxor**、`enc_input_B(variant=)`、`variant_for_c3`）、
-  `s1_assemble.py`（`build_seam/assemble_M` 带 path，`_seam_const`）、`s1_signer.py`（parity 自动）。
+  `s1_assemble.py`（`build_seam/assemble_M` 带 path，`_seam_const`）、`s1_signer.py`（parity 自动）、
+  `enc_full.py`（variant-B 提取点改到 CALLOFF，修复 4）、`verify_s1_e2e.py`（设备无关 e2e 回归 16/16）。
+- 方法论沉淀：修复 4 的调试流程（“测量 vs 计算”判别法 + Unicorn 写钩子提交时序坑）已整理为 skill
+  `.claude/skills/oracle-divergence-debug/`，含本案例的逐级复盘 `references/coupang-enc-b.md`。

@@ -23,7 +23,8 @@ M    = enc(A)[32] ‖ seam[6] ‖ enc(B)[32]          # 70 字节
 seam = [encB[2], encB[2]^0x07] + CRC32_le(enc(A) ‖ enc(B))
 A    = enc_input_A(path, c3)                        # 纯 Python ✅
 B    = enc_input_B(partial)                         # 纯 Python ✅
-enc  = 前缀(10 轮,已移植 ✅) + 数据相关尾部(结构已逆清,字节级移植进行中)
+enc  = 设备无关复现 ✅（Unicorn 仿真 shipped .so，见 enc_full.py；前缀 10 轮已纯 Python 移植，
+       数据相关尾部仍在仿真内执行——纯 Python 字节级移植为可选优化，非离线签名前提）
 ```
 
 无设备密钥、无设备随机。`c4/c7/s6` 是设备 provision 值但**不参与** `s1`。
@@ -104,8 +105,12 @@ python3 -I enc_oracle/enc_prefix.py   # 12/12
   8 路重定位跳表 `0x363420`)。scratch 缓冲被确认是**固定掩码**(`06 18 60 80` 2-bit 窗口),不随输入变。
 - 完整字节级移植 = 精确复现这台确定性排序网络的比较-交换序列 → 下一步用 tracer 抓其 (i,j) 对重建置换。
 
-**实用签名路径**:`enc` 用设备 oracle + 其余全纯 Python = 可工作的端到端 `s1` 生成器(混合版)。
-100% 脱离设备只差尾部那台排序机器的移植。
+**签名路径(已闭合,设备无关)**:`enc` 跑在 **Unicorn 对 shipped `.so` 的仿真**(`enc_full.py`,
+无需设备、无需 Frida)+ 输入/seam/组装/SHA 全纯 Python = **端到端 `s1` 生成器,完全脱离设备**。
+对 `home/main` 路由 `SHA256(M)==s1` **16/16**(`crawler/verify_s1_e2e.py`)。此前卡住的 `enc(B)`
+"~21% 差 1 字节"残留,查明为 oracle **提取点 bug**(Unicorn 写钩子在 store 提交前读取,漏掉最后一次
+写入),一行修复——**非**算法缺口、**非**设备绑定。详见 `docs/HOME-MAIN-BREAKTHROUGH.md §8`。
+纯 Python 字节级移植尾部(连 `.so` 也不要)现为可选优化,不在关键路径上。
 
 ---
 

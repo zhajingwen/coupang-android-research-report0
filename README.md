@@ -13,6 +13,7 @@ product/promotion data, built against the Android app `com.coupang.mobile` 9.5.1
 ## TL;DR
 
 - **Crypto + protocol layers fully reproduced:** Akamai TLS fingerprint, keyless `X-Signature` (17/17 match, reproduced offline), native `x-cp-s` token, guest session `sid`.
+- **`x-cp-s` `s1` reproduced device-free end-to-end** (`home/main` route, 16/16, `SHA256(M)==s1`): keyless; the `enc` core runs in a Unicorn emulation of the shipped `.so` — no device, no keystore, no network.
 - **7 of 9 target fields collected with no login** via the `brand-shop` modular route.
 - **The remaining wall is hardware, not software:** high-value routes (PDP / search) require **Play Integrity `STRONG` + hardware Key Attestation**. This is characterized precisely (see docs) rather than bypassed.
 
@@ -42,15 +43,19 @@ are reproduced & validated in pure Python; and `s1` was **cracked to a keyless 3
 SHA-256 cascade** over public request data (`SHA256(canonical[::-1])`,
 `SHA256(partial[::-1])`, then `SHA256(serialize(…))`) — verified byte-exact against 14
 live signings (`crawler/s1_cascade.py`). The earlier "keystore/ECDH-bound" model was
-**disproven by live instrumentation**: s1 has no secret and no device binding. A
-Frida-RPC host-side signer also produces valid tokens (the one keyless native encoder
-is not yet ported to Python).
+**disproven by live instrumentation**: s1 has no secret and no device binding.
+
+**`s1` is now reproduced device-free end-to-end** for the `home/main` route (16/16,
+`SHA256(M)==s1`): the keyless `enc` transform runs in a **Unicorn emulation of the shipped
+`libcdssdk.so`** (no device, no Frida, no network), and the inputs, seam, assembly and final
+SHA are pure Python. A Frida-RPC host-side signer remains an alternative backend.
 
 ```bash
-python3 crawler/s1_cascade.py   # s1 = SHA256(serialize(H0,H1)), keyless -> PASS 14/14
+python3 crawler/s1_cascade.py    # s1 = SHA256(serialize(H0,H1)), keyless -> PASS 14/14
+python3 crawler/verify_s1_e2e.py # home/main s1 device-free end-to-end -> 16/16 (needs the .so; $CDSSDK_SO)
 ```
 
-### Live mode (optional — requires Korea IP + on-device signing oracle)
+### Live mode (optional — requires Korea IP; signing no longer needs a device)
 ```bash
 pip install -r crawler/requirements.txt           # curl_cffi (edge TLS fingerprint)
 python3 crawler/proxies.py --check                 # verify the Korea egress pool (L2)
@@ -61,10 +66,13 @@ mints `x-cp-s`.
 - **L2 is handled**: `crawler/proxies.txt` holds a working KR proxy pool (QuantumProxies
   mobile across SKT/KT/LG U+ + a Geonode KR endpoint); `proxies.py` rotates a sticky IP
   per page. `--check` confirmed 11/11 return Korean carrier IPs.
-- **The in-process native signer is the remaining external dependency** — only because
-  s1's final 70-byte `serialize()` step is still native-resident (it is **keyless**, not
-  keystore-bound; see `docs/SIGNING.md`). Without a device, live mode fails fast with a
-  clear message, by design, so it never sends an unsigned request.
+- **Signing no longer requires a device.** s1's `enc`/`serialize` step is keyless native
+  code, and it now runs in a **Unicorn emulation of the shipped `libcdssdk.so`** — so a valid
+  `x-cp-s` can be minted with only the `.so` (no device, no Frida). For `home/main` this is
+  verified device-free end-to-end, 16/16 (`crawler/verify_s1_e2e.py`; see `docs/SIGNING.md §2`
+  and `docs/HOME-MAIN-BREAKTHROUGH.md §8`). The Frida-RPC on-device signer
+  (`CP_SERIAL=<device> … --live`) remains supported as an alternative backend. Either way,
+  without a working signer live mode fails fast by design, so it never sends an unsigned request.
 
 ---
 
@@ -83,8 +91,12 @@ coupang-research/
 │   ├── proxies.py                ← Korea egress pool loader + rotation (L2)
 │   ├── xcps.py                   ← x-cp-s structure + pure-Python builder + live-token validator
 │   ├── s1_cascade.py             ← s1 = keyless 3-stage SHA-256 cascade (verified 14/14)
-│   ├── frida_signer/             ← host-side x-cp-s signer (Frida RPC into the real native signer)
-│   │   ├── frida_sign.py         ·   replaces the am-broadcast/logcat oracle; returns code-0 tokens
+│   ├── verify_s1_e2e.py          ← ★ device-free s1 end-to-end for home/main (16/16; needs the .so)
+│   ├── frida_signer/             ← host-side x-cp-s signer (two backends)
+│   │   ├── frida_sign.py         ·   Frida-RPC backend: real native signer; returns code-0 tokens
+│   │   ├── enc_oracle/           ·   device-free backend: Unicorn enc oracle + pure-Python s1 assembly
+│   │   │   ├── enc_full.py       ·     enc via Unicorn emulation of the shipped .so (no device)
+│   │   │   ├── enc_input.py  s1_assemble.py  ·  pure-Python inputs, seam, M-assembly, SHA
 │   │   ├── capture_dss.js        ·   analysis harness: captures the native signing I/O boundary
 │   │   ├── agent.js  agent.compiled.js  (prebuilt w/ frida-java-bridge; no npm needed)
 │   ├── proxies.txt               ← KR proxy credentials (gitignored; live-mode only)

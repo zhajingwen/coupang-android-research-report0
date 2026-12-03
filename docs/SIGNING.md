@@ -18,7 +18,26 @@ Run `python3 crawler/signer.py` to reproduce.
 
 ---
 
-## 2. `x-cp-s` — structure reproduced; one device-bound core remains
+## 2. `x-cp-s` — structure reproduced; `s1` now closed **device-free** end-to-end
+
+> **Update (2026-12-03) — `s1` is fully reproduced with no device.** The sections below
+> document the discovery journey (and intentionally keep their period-accurate caveats about
+> `enc` "not yet ported"). Those caveats are now **superseded** for the `home/main` route:
+> `s1` is reproduced **end-to-end without a device, Frida, or network — 16/16**, with
+> `SHA256(M) == s1` on every fixture vector. What changed since the text below was written:
+> - **`enc`'s two inputs** (A and B) are reproduced in **pure Python** (`enc_oracle/enc_input.py`).
+> - **`enc` itself** runs in a **pure-Unicorn emulation of the shipped `libcdssdk.so`**
+>   (`enc_oracle/enc_full.py`) — a device-free oracle. This is *not* a from-scratch Python
+>   port (the tail's data-dependent control flow still executes as native code under the
+>   emulator), but it needs **no device and no Frida**: the `.so` is all that's required.
+> - **seam, assembly, final SHA-256** are pure Python (`enc_oracle/s1_assemble.py`).
+> - The last wall — a `~21%` "off-by-one-byte" in `enc(B)` — turned out to be an oracle
+>   *extraction* bug (a Unicorn write-hook read firing before the store committed), **not** a
+>   missing-state/device-binding gap. One-line fix; see `docs/HOME-MAIN-BREAKTHROUGH.md §8`.
+>
+> Verify device-free:  `python3 crawler/verify_s1_e2e.py`  → `SHA256(M)==s1` 16/16.
+> (Needs the shipped `libcdssdk.so`; set `$CDSSDK_SO`. The Frida RPC signer below remains a
+> valid alternative, but is no longer *required* for `home/main`.)
 
 `x-cp-s = base64( "c1=..&c2=..&...&s6=.." )`. A real decoded token:
 
@@ -96,6 +115,11 @@ the three SHA-256 calls hooked above (it carries per-signing entropy they don't)
 *full* input-derivation chain from public request data is reverse-engineered in mechanism
 but **not yet reproduced end-to-end** — "fully device-independent" is therefore asserted
 for the transform, pending that last input-chain step.
+> **[Superseded 2026-12-03]** That input chain is now reproduced in pure Python
+> (`enc_input.py`, both A and B); the `enc` input carries no per-signing entropy beyond
+> `path` / `c3` / `partial`, and `home/main` `s1` is reproduced **device-free end-to-end,
+> 16/16**. "Fully device-independent" is now demonstrated, not merely asserted — see §2's
+> update box and `docs/HOME-MAIN-BREAKTHROUGH.md §8`.
 
 ### 2d. `enc` — dynamically reverse-engineered; a chosen-plaintext oracle, no shortcut
 Static decompilers (Ghidra 12.2 + JDK, rizin — both installed) are **defeated by hardened
@@ -126,6 +150,12 @@ reconstruction of data-dependent control flow** — tractable with the oracle + 
 snapshot tracer, but a large effort, not a one-shot. The in-process native signer (below)
 supplies s1 today; `s1_cascade.py` proves `SHA256(M)==s1`; and the RE tooling
 (`crawler/frida_signer/enc_oracle/`) makes `enc` fully queryable for the remaining decode.
+> **[Superseded 2026-12-03]** A full pure-Python port of `enc` is no longer needed to sign
+> **without a device**: `enc_oracle/enc_full.py` runs `enc` in a **pure-Unicorn emulation of
+> the shipped `.so`** — no device, no Frida. Combined with the pure-Python inputs/seam/SHA,
+> `home/main` `s1` is produced device-free end-to-end, 16/16 (`crawler/verify_s1_e2e.py`).
+> A from-scratch Python port of the tail remains a *nicety* (it would drop the `.so`
+> dependency too), but is no longer on the critical path for device-free signing.
 
 ### The breakthrough that made the above measurable
 Frida 17 **removed the built-in Java bridge**, so `Java` is undefined in a plain agent
@@ -156,6 +186,11 @@ injected `s1_signer(canonical) -> bytes`. `s1_cascade.py` already implements the
 pure-Python stages (`H0`, `H1`); the callback is the in-process native signer only for
 the final keyless `serialize()`. Because s1 is keyless, porting `serialize()` makes s1
 pure Python with **no device dependency at all** — the seam is exactly the right shape.
+> **[Update 2026-12-03]** That seam is now filled **without a device** by a second
+> `s1_signer` backend: the device-free Unicorn `enc` oracle (`enc_oracle/enc_full.py`) plus
+> the pure-Python inputs/seam/assembly (`enc_input.py`, `s1_assemble.py`). For `home/main`
+> this yields `SHA256(M)==s1` 16/16 with no device — the Frida RPC backend above is now one
+> of two options, not a requirement.
 
 ---
 
@@ -170,8 +205,13 @@ pure Python with **no device dependency at all** — the seam is exactly the rig
     "ECDH + AndroidKeyStore" **and** the interim "native secret key" readings were both
     **disproven by measurement** — s1 has **no secret and no device binding**;
   - a **programmatic host-side signer** (Frida RPC into the real native signer) also
-    produces valid tokens, replacing the oracle hack.
-- Remaining for a from-scratch pure-Python s1: port the **70-byte keyless
-  `serialize(H0,H1)`** (OLLVM-flattened native; no decompiler available locally). The
-  other token fields still need the device-*provisioned* `c4`/`c7`/`s6` — but those are
-  issued values, not secrets, and are unrelated to s1.
+    produces valid tokens, replacing the oracle hack;
+  - **`s1` is now reproduced device-free end-to-end for `home/main` (16/16)** — the `enc`
+    transform runs in a Unicorn emulation of the shipped `.so` (no device, no Frida), and
+    everything else (inputs, seam, assembly, final SHA) is pure Python. The long-standing
+    `enc(B)` residual was an oracle *extraction* bug, now fixed. See the §2 update box,
+    `crawler/verify_s1_e2e.py`, and `docs/HOME-MAIN-BREAKTHROUGH.md §8`.
+- Remaining for a **from-scratch** pure-Python s1 (i.e. dropping even the `.so`): port the
+  `serialize`/`enc` tail (OLLVM-flattened native). This is now a *nicety*, not a blocker —
+  device-free signing already works via the emulated `.so`. The other token fields still
+  need the device-*provisioned* `c4`/`c7`/`s6` — issued values, not secrets, unrelated to s1.
