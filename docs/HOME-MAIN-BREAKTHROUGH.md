@@ -181,16 +181,26 @@ encB/encA + token）拿到 device 的 enc 输入与逐轮状态，发现 3/24 �
 改 `nz(a^b)→nzxor` 后 **enc_input_A == device enc_A 输入 24/24**，A 层端到端 100%（ablist 自测零回归）。
 见 `enc_input.enc_input_A`。
 
-### 残留（未闭合）— enc_B oracle 的 OLLVM 展平反转尾部 off-by-1
+### 残留（未闭合）— enc_A/enc_B 分离快照：finalize 指针读到陈旧邻域（根因定论）
 三处修复后 `OfflineS1.s1()` 对 home/main **端到端 ~79%/次**（A 层 24/24、seam 16/16、方向确证；
-失败只剩 enc_B 的 finalize）。用逐轮 + 反转前缓冲对比把残留**隔离到极小范围**：
-- device vs oracle 的 **enc_B 全 10 轮入口状态逐字节相同**（`first divergent round = None`）；
-- **反转入口 `@+0x161930` 的缓冲 `buflo[0:32]` 与 x0/x1(=32) 也完全相同**（`prerev 16/16`）；
-- 仅 **反转输出差 1 字节**（pos 27/28）。即 round body 完美，发散纯在 OLLVM 控制流平坦化的就地
-  字节反转函数 `+0x161930`（反汇编 `+0x1619a4..+0x161a10` 的 `ldrb/strb` 对称 swap，dispatch 用
-  `+0x363420` 跳转表）。已排除：非输入派生（`enc_input_B==device 输入`已验）、非 seam、非方向、
-  **非 `buflo[0:64]`**（在反转入口注入正确 encA 到 `buflo[32:64]` 无效）。残留源为反转调度所依赖的
-  寄存器/跳转表仿真态，需再抓 device 在 `+0x161930` 的完整寄存器组逐指令对齐——well-scoped 的下一步。
+失败只剩 enc_B 的 finalize，~15-25% 的输入差 1 字节）。用逐轮 + 反转前缓冲/寄存器/栈对比，把根因
+**定论到位**：
+- device vs oracle 的 **enc_B 全 10 轮入口 + 反转入口 `@+0x161930` 的 `buflo[0:32]`/x0/x1(=32) 逐字节相同**
+  （`prerev 16/16`）；enc_B 的 finalize 是 OLLVM 控制流平坦化的**比较驱动置换**（`ldrsb`+`cmp`+`csel`
+  经 `+0x363420` 跳转表分派，非固定反转），其分派依赖被比较的字节值。
+- 决定性实验：**在 `+0x161930` 注入任何 device 侧状态都修不好**——buffer[0:32]、`buflo[0x20:0x40]`
+  （全程强制 encA）、邻域 `buflo[-0x80:+0x40]`、所有纯整数寄存器、所有整数栈槽，逐一注入均 0/4 修复。
+  ⇒ 污染在 **进入 finalize 之前**就已埋下。
+- 栈上 `sp+0x80..` 是一组**指向缓冲邻域的指针数组**（`x0+0x20, x0, x0-0x20, x0-0x40 …`）。device 上
+  `x0_A = x0_B + 0x20`——**enc_A 输出缓冲与 enc_B 缓冲物理相邻**；finalize 经这些指针读 enc_A 输出及
+  相邻 co-located enc 缓冲。本 oracle 把 **enc_A / enc_B 当两个独立快照**跑（`snapenc.json` / `snapenc_B.json`），
+  这些邻域指针在 oracle 里落到**陈旧快照内存**（恒为 `5f5f68686868685f` 等），故当数据相关的置换比较
+  恰好触及某邻域字节时，输出差 1 字节。
+
+> **根因**：非算法、非输入、非 seam、非方向——是 **enc_A/enc_B 分离仿真丢失了二者在设备栈上的相邻布局**，
+> 使 enc_B finalize 的指针链式邻域读取在 oracle 里取到陈旧值。**彻底修复**：把 enc_A + enc_B 放进**同一次
+> 仿真、同一片共享内存**（enc_A 缓冲置于 enc_B+0x20），让邻域/指针读取落到真实 enc_A 输出——需重构
+> `enc_full.py`（目前双快照）。
 
 > **可用性**：签名器自选 c3，被拒即换时间戳重试；~79%/次 ⇒ 3 次 >99%，低频抓取够用。
 > 另有 **capture-replay 100% 兜底**（重放 app 自签请求，`fetch_async_widgets.py`）。

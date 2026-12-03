@@ -16,13 +16,22 @@ function arm() {
       if (x0.toString() !== cap.x0A && cap.x0B === null) { cap.x0B = x0.toString(); cap.bufB = x0; }
     }
   });
-  // reversal function entry: capture its buffer arg (x0) and length (w1), + buffer snapshot
+  // reversal function entry: capture buffer arg, length, full GP register file, and a
+  // stack window (sp-0x40 .. sp+0x100), to diff device entry-state vs the Unicorn oracle.
   Interceptor.attach(base.add(REVENTRY), {
     onEnter: function (a) {
       if (!sigActive) return;
-      var x0 = this.context.x0, w1 = this.context.x1.toInt32();
+      var c = this.context, x0 = c.x0, w1 = c.x1.toInt32();
+      var regs = {};
+      for (var i = 0; i <= 28; i++) regs['x' + i] = c['x' + i].toString();
+      regs.fp = c.fp.toString(); regs.lr = c.lr.toString(); regs.sp = c.sp.toString();
+      var sp = c.sp;
+      var stk = hx(sp.sub(0x40), 0x140);          // sp-0x40 .. sp+0x100
       cap.rev = cap.rev || [];
-      cap.rev.push({ x0: x0.toString(), w1: w1, buf: hx(x0, 40), isB: cap.bufB ? x0.equals(cap.bufB) : null });
+      var nbr = hx(x0.sub(0x80), 0xC0);           // buflo-0x80 .. buflo+0x40 (buffer neighborhood)
+      cap.rev.push({ x0: x0.toString(), w1: w1, buf: hx(x0, 40),
+                     isB: cap.bufB ? x0.equals(cap.bufB) : null,
+                     regs: regs, sp: sp.toString(), stk: stk, nbr: nbr });
     }
   });
   Interceptor.attach(base.add(SHA), {
