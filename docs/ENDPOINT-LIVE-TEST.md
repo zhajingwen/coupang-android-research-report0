@@ -123,22 +123,78 @@
 
 ---
 
-## 5. 复现
+## 5. 启动说明（Python 请求各接口）
+
+所有命令都从**仓库根目录**执行。先区分两类模式：
+
+| 模式 | 需要什么 | 装什么 |
+|---|---|---|
+| **离线 / 复现**（默认） | 无网络、无设备 | Python 3.9+ 标准库即可（`verify_s1_e2e.py` 另需 `unicorn` + `.so`）|
+| **Live 真发** | 本机新签 + 出口 IP | `pip install -r crawler/requirements.txt`（`curl_cffi`、`unicorn`；设备签名另需 `frida`）|
+
+### 5.1 前置凭据与环境变量
+Live 请求要一份**同一 install 的抓包**（`c4/c7/s6`/`coupang-app`，代码无法生成）和该设备的 `pcid`：
+
+| 变量 | 作用 | 默认 / 来源 |
+|---|---|---|
+| `data/home_request_capture.json` | `c4/c7/s6` + `coupang-app`（一次性 bootstrap） | 已随仓库提供；重抓用 `grab_home_headers.py` |
+| `CP_PCID` | install id `wl_pcid`（X-Signature 要用） | 不设则 `probe_endpoints.py` 走 adb `su` 从设备读 |
+| `CP_SO` / `CDSSDK_SO` | 离线 s1 要仿真的 `libcdssdk.so` 路径 | 不设用 `OfflineS1` 内置默认 |
+| `CP_SERIAL` | adb 序列号 | `emulator-5554` |
+| `CP_PRODUCT_ID` | PDP / 评论路由用的真实商品 id | `9165805224` |
+| `crawler/proxies.txt` | KR 代理池凭据（仅 Live 非 `--direct`） | gitignored，需自备 |
+
+### 5.2 各脚本启动命令
 
 ```bash
-# 离线签名回归（无网络）：16/16
-python3 crawler/verify_s1_e2e.py
+# ── 商品采集主面（brand-shop）───────────────────────────────────
+# 离线 demo（解析 Nike 抓包，纯标准库，面试直接跑这条）
+python3 crawler/coupang_crawler.py --brand "나이키" --category "운동화/의류"
+python3 crawler/coupang_crawler.py --src fixtures/brandshop_nike_page1.json
+# Live 真取（需 KR IP + 签名器）；纯 Python 签名设 CP_PCID + CP_COUPANG_APP，否则走设备 oracle
+CP_PCID=<pcid> CP_COUPANG_APP=<coupang-app> \
+    python3 crawler/coupang_crawler.py --brand "나이키" --pages 3 --live
+#   产物 → data/products.jsonl
 
-# 离线签名 vs 设备原生签名（需模拟器 + frida-server）：6/6
-python3 crawler/verify_s1_parity.py
+# ── 全部 33 条接口实测（每条本机新签 x-cp-s + X-Signature，非重放）──────
+python3 crawler/probe_endpoints.py --out data/endpoint_probe_kr.json          # KR 代理，全量
+python3 crawler/probe_endpoints.py --only brandshop,home_main                 # 只打指定 id/组
+python3 crawler/probe_endpoints.py --direct --out data/endpoint_probe_direct.json   # 直连（地理门对照）
+python3 crawler/probe_endpoints.py --only brandshop,home_main \
+        --anon brandshop,home_main --out data/endpoint_probe_anon.json        # 匿名（仅 X-Signature，无 x-cp-s）
+#   产物 → 指定 --out 的 json + 原始响应 data/probe_live/*.json
 
-# 全接口实测（自签 + KR 代理）：25/33 RET0000
-python3 crawler/probe_endpoints.py --out data/endpoint_probe_kr.json
+# ── 个性化首页：重放 app 自签请求（home/main s1 离线仅 ~56-75%/次，故重放最忠实）──
+python3 crawler/replay_home.py                                                # CP_GRAB 可覆盖抓包路径
+# 跟随首页 asyncProductUris + 翻页，归一化出商品
+python3 crawler/fetch_async_widgets.py --plan data/home_feed_live_*.json      # 只打印计划，不联网
+python3 crawler/fetch_async_widgets.py --out data/home_products_full.jsonl \
+        --capture data/home_request_capture.json data/home_feed_live_*.json   # 真发 + 合并归一化
 
-# 对照：直连（不挂代理）/ 匿名（不带 x-cp-s）
-python3 crawler/probe_endpoints.py --direct --out data/endpoint_probe_direct.json
-python3 crawler/probe_endpoints.py --only brandshop,home_main --anon brandshop,home_main \
-        --out data/endpoint_probe_anon.json
+# ── 抓新的自签请求头（需模拟器 + frida-server + app）──────────────────
+python3 crawler/grab_home_headers.py                                          # CP_SERIAL/CP_HOOK/CP_GRAB_OUT 可覆盖
+
+# ── 出口校验与纯签名自检（无接口请求）────────────────────────────────
+python3 crawler/proxies.py --check     # 校验 KR 代理池（11/11 韩国 IP）
+python3 crawler/signer.py              # X-Signature：纯 Python，17/17
+python3 crawler/xcps.py                # x-cp-s 结构 + 确定字段 vs 线上 token → PASS
+```
+
+### 5.3 哪个脚本打哪些接口
+
+| 想取的接口 | 用脚本 | 备注 |
+|---|---|---|
+| brand-shop 商品列表（主采集面，1~9 字段） | `coupang_crawler.py` | 匿名即可，`--live` 真发，默认离线解析抓包 |
+| 全部 33 条（intro/categories/home/评论/模板/门控面…） | `probe_endpoints.py` | 逐条新签，`--only`/`--anon`/`--direct` 组合 |
+| 个性化首页 + 懒加载商品流 | `replay_home.py` → `fetch_async_widgets.py` | 重放 app 自签头（home/main 必须带 x-cp-s）|
+| 重新 bootstrap 凭据（换设备） | `grab_home_headers.py` | 产出新的 `home_request_capture.json` |
+
+### 5.4 签名器复现（无接口请求，验证"本机新签=设备认可"）
+
+```bash
+python3 crawler/verify_s1_e2e.py        # home/main 离线端到端 16/16（需 .so，设 $CDSSDK_SO）
+python3 crawler/verify_s1_parity.py     # 离线 vs 设备原生签名 6/6（需模拟器 + frida-server）
+python3 crawler/s1_cascade.py           # s1 = 无密钥 3 段 SHA-256 级联，14/14
 ```
 
 产物：`data/endpoint_probe_kr.json`、`_direct.json`、`_anon.json`、`data/s1_parity_paths.json`，

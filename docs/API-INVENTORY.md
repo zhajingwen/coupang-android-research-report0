@@ -60,7 +60,8 @@ One captured Nike page = 20 `PRODUCT_VITAMIN` cards, `totalCount` 17,711 → ~88
 
 ## Live re-test (2026-12-03) — every route re-signed fresh, not replayed
 
-Full results: [`ENDPOINT-LIVE-TEST.md`](ENDPOINT-LIVE-TEST.md). 33 routes probed with
+Full results **and the Python launch guide** (哪个脚本打哪条接口、参数与环境变量):
+[`ENDPOINT-LIVE-TEST.md`](ENDPOINT-LIVE-TEST.md) §5 启动说明. 33 routes probed with
 freshly minted `x-cp-s` (offline s1) + `X-Signature`:
 
 | Outcome | Count | Routes |

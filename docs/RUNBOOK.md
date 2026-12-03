@@ -1,0 +1,200 @@
+# RUNBOOK — 本机怎么启动、怎么打到每一个能访问的接口
+
+> 本项目**不是常驻服务**：没有 web server、没有端口要监听。
+> "启动"= 准备 Python 环境 → 跑离线自检 → 按需对 `cmapi.coupang.com` 自签真发。
+> 全部命令在本机（macOS）实测通过，结果见文末 §7。
+
+---
+
+## 0. 环境（一次性）
+
+仓库自带 `.venv`（Python 3.11.13），已装 `unicorn`（离线签名必需的仿真器）。
+本机新增了 live 所需的 `curl_cffi`：
+
+```bash
+cd /Users/test/Downloads/coupang-android-research-report-main
+uv pip install --python .venv/bin/python "curl_cffi>=0.7"   # 已安装 0.17.0
+```
+
+- `unicorn` → 离线 `s1` 签名（跑 `libcdssdk.so` 的 enc）
+- `curl_cffi` → 只给 live（Akamai 能过的 TLS 指纹）
+- `frida` → 只有"用真机当签名 oracle"时才需要（本机未装，也不需要）
+
+> 纯离线部分（`signer.py` / `xcps.py` / `s1_cascade.py` / `coupang_crawler.py` 默认模式）
+> 用系统 `python3` 也能跑，零依赖。
+
+---
+
+## 1. 离线自检（不联网，30 秒）
+
+```bash
+cd /Users/test/Downloads/coupang-android-research-report-main
+
+.venv/bin/python crawler/signer.py        # X-Signature 纯函数：2 组示例
+.venv/bin/python crawler/xcps.py          # x-cp-s 确定性字段 vs 真实 token → PASS
+.venv/bin/python crawler/s1_cascade.py    # s1 = SHA256(serialize(H0,H1)) → 14/14
+.venv/bin/python crawler/test_seam_parity.py
+```
+
+设备无关的 `s1` 端到端（走 Unicorn 跑仓库内置的 `.so`，必须指定 so 路径）：
+
+```bash
+export SO=$(pwd)/crawler/frida_signer/enc_oracle/libs_all/lib/arm64-v8a/libcdssdk.so
+CP_SO=$SO CDSSDK_SO=$SO .venv/bin/python crawler/verify_s1_e2e.py     # → 16/16 PASS
+```
+
+> 不设 `CDSSDK_SO` 时 `verify_s1_e2e.py` 里写死的是**外部旧路径**，会打印 `[skip]` 并以 0 退出
+> ——看到 `[skip]` 不是通过，是没跑。
+
+---
+
+## 2. 离线采集（读已是响应的 JSON，不联网）
+
+```bash
+# 默认：仓库内 Nike 快照 → data/products.jsonl
+python3 crawler/coupang_crawler.py --brand "나이키" --category "운동화/의류"
+
+# 解析任意已落盘的响应（例如 probe 存下来的线上响应）
+.venv/bin/python crawler/coupang_crawler.py --src data/probe_live/brandshop.json --brand "나이키" --out /tmp/bs.jsonl
+
+# 解析 home/main 那种多形态 feed（DYNAMIC_TEMPLATE / UWIDGET / RDS 三路合并）
+.venv/bin/python crawler/home_normalize.py data/home_feed_live_*.json
+.venv/bin/python crawler/home_normalize.py --jsonl /tmp/home.jsonl data/home_feed_live_*.json
+```
+
+`home_normalize.py` 只认 home feed 的形状；`brand-shop` 的响应喂给它会是 0 条 —— 那是正常现象，
+brand-shop 用 `coupang_crawler.py --src`。
+
+---
+
+## 3. 真实访问接口（自签 + 真发）
+
+主入口只有一个：`crawler/probe_endpoints.py`。它对每条路由**现场新签** `X-Signature` + `x-cp-s`
+（离线 s1 签名器），把响应里的 `rCode` / 字节数 / 商品卡数打出来，并把原始响应落到
+`data/probe_live/<id>.json`。
+
+### 3.1 一次性凭据（不用连手机，从仓库内的抓包里取）
+
+```bash
+export CP_PCID=17957745415263935439341      # 抓包 coupang-app 描述串里的 23 位 install id
+export CP_COUPANG_APP=$(python3 -c "import json;c=json.load(open('data/home_request_capture.json'));print([r for r in c['grab'] if 'home/main' in r['url']][0]['headers']['coupang-app'])")
+```
+
+- `CP_PCID` 已用抓包验证：对它复算 `X-Signature` **27/27 命中**历史请求。
+  也可以不设，让脚本走 `adb` 从 `wl_pcid` 读（需要真机/模拟器）。
+- `c4 / c7 / s6` 脚本自己从 `data/home_request_capture.json` 里解，不用手填。
+- 只有 `live_headers.py` 需要你把它们导成 `CP_C4 / CP_C7 / CP_S6`。
+
+### 3.2 三种打法
+
+```bash
+# (a) 全量 33 条，走 KR 代理池（crawler/proxies.txt，默认）
+.venv/bin/python crawler/probe_endpoints.py --out data/endpoint_probe_kr.json
+
+# (b) 直连（实测与 KR 出口结果一致；推荐，最省事）
+.venv/bin/python crawler/probe_endpoints.py --direct --out data/endpoint_probe_direct.json
+
+# (c) 按组 / 按单条
+.venv/bin/python crawler/probe_endpoints.py --direct --only intro
+.venv/bin/python crawler/probe_endpoints.py --direct --only brandshop,home_main,brandshop_p2
+.venv/bin/python crawler/probe_endpoints.py --direct --only product        # 整组
+
+# (d) 匿名对照（只带 X-Signature，不带 x-cp-s）
+.venv/bin/python crawler/probe_endpoints.py --direct --only brandshop,home_main \
+        --anon brandshop,home_main --out data/endpoint_probe_anon.json
+```
+
+`--only` 接受 **target id** 或 **group 名**：
+
+| group | ids |
+|---|---|
+| session | intro, categories_all |
+| product | brandshop, home_main, home_p1, home_p2, brandshop_p2, brandshop_adidas, reco_feeds |
+| pdp | pdp_2333, widget_2356, module_10086, overlay_12631, handlebar_12434, search_home_43, atf_ads_47 |
+| discovery | discovery_598, viewer_search_12384, global_cat_12383, home_cat_10102, var_templates_112234 |
+| widget | nudge_555, promo_header_10099, first_review_10057, splash_12752, lapse_125728, notice_13017, msgbox_5553, featureflag_12531, searchbar_125724 |
+| review | review_best, review_rating |
+| cart | cart_count |
+
+### 3.3 交互式采集（brand-shop 翻页）
+
+```bash
+export CP_PCID=... CP_COUPANG_APP=...
+.venv/bin/python crawler/coupang_crawler.py --brand "나이키" --pages 1 --live --out /tmp/live.jsonl
+```
+
+这条走 `proxies.txt` 的 KR 池（每页轮换一个粘性 IP）。`--live` 下若 `CP_PCID`/`CP_COUPANG_APP`
+都在，就用**匿名头**（brand-shop 不需要 `x-cp-s`）；否则退回真机 oracle。
+
+---
+
+## 4. 33 条接口现在能不能访问
+
+实测（`data/endpoint_probe_kr.json`，2026-12-03，直连与 KR 结果一致）：
+
+| 结果 | 条数 | 怎么打出来 |
+|---|---|---|
+| **200 + RET0000 + 真实数据** | 14 | `--only intro,categories_all,brandshop,brandshop_p2,brandshop_adidas,home_main,home_p1,home_p2,global_cat_12383,home_cat_10102,var_templates_112234,featureflag_12531,review_best,review_rating` |
+| 200 + RET0000 但**空载荷** | 11 | `--only module_10086,overlay_12631,discovery_598,nudge_555,promo_header_10099,first_review_10057,splash_12752,lapse_125728,notice_13017,msgbox_5553,cart_count` |
+| **403 RET9999**（设备完整性门） | 5 | `--only pdp_2333,reco_feeds,handlebar_12434,search_home_43,atf_ads_47` |
+| 404（路径未注册） | 1 | `--only widget_2356` |
+| 业务/参数错误 | 2 | `--only viewer_search_12384,searchbar_125724` |
+
+能真正取数的 14 条，各自的量级（线上实测）：
+
+- `intro` 6.3 KB — 每次签发新 guest `sid`
+- `categories_all` 176 KB — 237 节点分类树
+- `brandshop` / `brandshop_p2` / `brandshop_adidas` 80–117 KB — **每页 20 张商品卡**，`totalCount≈82000`，`nextPageKey` 翻页有效
+- `home_main` / `home_p1` / `home_p2` 137 KB — 骨架（banner / LINK_GROUP / U-widget），访客会话**无商品**
+- `global_cat_12383` 33 KB、`home_cat_10102` 8.5 KB
+- `var_templates_112234` 3.0 MB、`featureflag_12531` 63 KB
+- `review_best` 174 KB、`review_rating` 465 B
+
+要点：
+- `brand-shop` **不需要** `x-cp-s`（匿名 200）；`home/main` **必须**带（匿名 → 403）。
+- `PDP 2333` / 搜索 / 首屏广告位是**按路由 × 设备信任**准入，同一 IP、同一秒、同一套自签头，
+  读接口 200、PDP 403 → 不是 IP 或签名问题。`seller` 字段就卡在这里。
+- `productId` 默认取 `9165805224`；想换商品：`CP_PRODUCT_ID=... python3 crawler/probe_endpoints.py`。
+
+---
+
+## 5. 看结果
+
+| 产物 | 内容 |
+|---|---|
+| `data/endpoint_probe_*.json` | 每条的 status / rCode / bytes / cards / products |
+| `data/probe_live/<id>.json` | 每条接口的**原始响应**（离线可反复喂给解析器） |
+| `data/products.jsonl` | 采集输出（9 字段 schema） |
+| `data/home_products_full.jsonl` | home feed 归一化产物 |
+
+`--direct` 之外的三份历史报告可以直接读：`data/endpoint_probe_kr.json`、
+`data/endpoint_probe_direct.json`、`data/endpoint_probe_anon.json`。
+
+---
+
+## 6. 需要真机/模拟器的脚本（本机没设备时会失败，属预期）
+
+| 脚本 | 作用 | 前提 |
+|---|---|---|
+| `crawler/grab_home_headers.py` | 从 app 里抓一次真实请求头 | adb + frida-server + `CP_SERIAL` |
+| `crawler/verify_s1_parity.py` | 离线 s1 vs 设备原生签名 6/6 | 同上 |
+| `crawler/verify_s1_homemain.py` / `verify_s1_shaM.py` / `verify_s1_v2.py` | 设备侧 M/s1 抓取回归 | 同上 |
+| `crawler/frida_signer/frida_sign.py` | 用真机当 `x-cp-s` oracle | 同上（本机未装 frida） |
+| `crawler/replay_home.py` | 重放抓包里的 home/main（旧签名，多已过期） | 仅作对照，不代表当前可达性 |
+
+---
+
+## 7. 本机实测记录（本次）
+
+```
+crawler/signer.py            → 2 组示例输出 OK
+crawler/xcps.py              → PASS（确定性字段复现）
+crawler/s1_cascade.py        → 14/14 PASS
+crawler/verify_s1_e2e.py     → enc(A) 16/16, enc(B) 16/16, M 16/16, SHA256(M)==s1 16/16 PASS
+coupang_crawler.py 离线      → 20 商品，0 warning
+coupang_crawler.py --live    → 1 页 20 商品（KR 代理池）
+probe_endpoints.py --direct --only intro,brandshop
+                             → intro 200 RET0000 6345B（新 sid）
+                             → brandshop 200 RET0000 116831B / 30 cards
+                             → 200/RET0000: 2/2
+```
