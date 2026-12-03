@@ -52,7 +52,9 @@
 
 `partial` = token 自身 `c1..c8` 用 `&` 连接（370B），**== app 真实 arg1**（`verify_s1_v2.py`：`rebuilt==real` True）。
 
-### 3.4 离线端到端 `s1` 仍差一公里（未闭合）
+### 3.4 离线端到端 `s1` 仍差一公里（**已闭合，见 §8 修复 1–4**；下文为当时状态）
+
+> ⚠ 本节是攻关中途的记录；现已**完全闭合**（端到端设备无关 16/16，`SHA256(M)==s1`），详见 **§8**。
 
 `SHA256(assemble_M(encA, encB)) != token s1`（`verify_s1_v2.py` FAIL）。根因：
 - `hook_both.js` 读 `*(sp+0xf8)@CALLOFF` 的 **`M[38:70]` 在 home/main 是指针脏数据**（`enc_oracle/TAIL-ANALYSIS.md` line 477 早已记此坑），且 `SHA256(device M) != s1`（Stage 0）。
@@ -134,9 +136,8 @@ frida-compile crawler/frida_signer/cap_grab.js -o crawler/frida_signer/cap_grab.
 
 ## 7. 未闭合项 / 后续
 
-1. **纯离线 device-free 签名闭合**：hook SHA256 core `+0x165e78` 抓 home/main 真 M + s1，逐层定位
-   `enc_B`/`seam[0:2]`/M 布局在该路由上的差异，使 `OfflineS1` 对 home/main 端到端复现 token s1
-   （届时无需实机触发即可签名）。
+1. ~~**纯离线 device-free 签名闭合**~~ ✅ **已完成（见 §8）**：home/main 端到端设备无关复现 token s1，
+   16/16（`SHA256(M)==s1`），无需实机触发即可签名。
 2. **商品全量抓取**：顺 `rData.requestUris.asyncProductUris` 异步拉每个 widget 的完整商品，并沿
    `nextPageKey`/`nextUrl` 翻页，归一化成商品 schema（参考 `coupang_crawler.py` 的 brand-shop 归一化）。
 3. **时效/自动化**：`grab → replay` 串成一步（抓完立即重放），缩短 `c3` 时效窗口风险。
@@ -181,29 +182,27 @@ encB/encA + token）拿到 device 的 enc 输入与逐轮状态，发现 3/24 �
 改 `nz(a^b)→nzxor` 后 **enc_input_A == device enc_A 输入 24/24**，A 层端到端 100%（ablist 自测零回归）。
 见 `enc_input.enc_input_A`。
 
-### 残留（未闭合）— enc_A/enc_B 分离快照：finalize 指针读到陈旧邻域（根因定论）
-三处修复后 `OfflineS1.s1()` 对 home/main **端到端 ~79%/次**（A 层 24/24、seam 16/16、方向确证；
-失败只剩 enc_B 的 finalize，~15-25% 的输入差 1 字节）。用逐轮 + 反转前缓冲/寄存器/栈对比，把根因
-**定论到位**：
-- device vs oracle 的 **enc_B 全 10 轮入口 + 反转入口 `@+0x161930` 的 `buflo[0:32]`/x0/x1(=32) 逐字节相同**
-  （`prerev 16/16`）；enc_B 的 finalize 是 OLLVM 控制流平坦化的**比较驱动置换**（`ldrsb`+`cmp`+`csel`
-  经 `+0x363420` 跳转表分派，非固定反转），其分派依赖被比较的字节值。
-- 决定性实验：**在 `+0x161930` 注入任何 device 侧状态都修不好**——buffer[0:32]、`buflo[0x20:0x40]`
-  （全程强制 encA）、邻域 `buflo[-0x80:+0x40]`、所有纯整数寄存器、所有整数栈槽，逐一注入均 0/4 修复。
-  ⇒ 污染在 **进入 finalize 之前**就已埋下。
-- 栈上 `sp+0x80..` 是一组**指向缓冲邻域的指针数组**（`x0+0x20, x0, x0-0x20, x0-0x40 …`）。device 上
-  `x0_A = x0_B + 0x20`——**enc_A 输出缓冲与 enc_B 缓冲物理相邻**；finalize 经这些指针读 enc_A 输出及
-  相邻 co-located enc 缓冲。本 oracle 把 **enc_A / enc_B 当两个独立快照**跑（`snapenc.json` / `snapenc_B.json`），
-  这些邻域指针在 oracle 里落到**陈旧快照内存**（恒为 `5f5f68686868685f` 等），故当数据相关的置换比较
-  恰好触及某邻域字节时，输出差 1 字节。
+### 修复 4 — enc_B 提取点早读一拍（**完全闭合，端到端 16/16**）
+前三处修复后 `OfflineS1.s1()` 曾停在 **~79%/次**，失败只剩 enc_B finalize 的 ~15-25% 输入“差 1 字节”。
+一度误判为“enc_A/enc_B 分离快照丢失设备栈上相邻布局（`x0_A=x0_B+0x20`），finalize 经 `sp+0x80` 指针数组
+读到陈旧邻域”，并准备把两者合进同一片共享内存重构 `enc_full.py`。**该前提是错的**——深挖插桩推翻了它：
 
-> **根因**：非算法、非输入、非 seam、非方向——是 **enc_A/enc_B 分离仿真丢失了二者在设备栈上的相邻布局**，
-> 使 enc_B finalize 的指针链式邻域读取在 oracle 里取到陈旧值。**彻底修复**：把 enc_A + enc_B 放进**同一次
-> 仿真、同一片共享内存**（enc_A 缓冲置于 enc_B+0x20），让邻域/指针读取落到真实 enc_A 输出——需重构
-> `enc_full.py`（目前双快照）。
+- **分歧只在取数时刻，不在仿真**。进入 finalize(`+0x161930`) 时 oracle 的 `buflo[0:32]` 与设备**逐字节相同**
+  （`prerev 20/20`）；把仿真跑到 `CALLOFF`(`+0x127d28`) 处直接读缓冲，4 个失败向量**全部匹配**（trace 实证）。
+- **真正根因是一行提取 bug**：`enc_full.py` variant-B 原在 `UC_HOOK_MEM_WRITE` 回调里 `uc.mem_read(buflo,32)`
+  取“最后一次 enc-window 写”。但 **Unicorn 的写钩子在 store 提交之前触发**，于是快照**漏掉了 finalize 最后
+  一次 store 写入的那个字节**。只有当这最后一次 reversal store 真改变目标字节时才暴露（否则是 no-op 巧合），
+  故表现为“随机 ~21% 差 1 字节”。这也解释了此前“全程强制 encA 到 `buflo[0x20:0x40]` 仍 0/4”——**与邻居无关**。
+- **修复**：variant-B 改为在 `CALLOFF` 代码钩子里读**已提交**的缓冲（`enc_full.py` 的 `enc()` B 分支）。
+  enc_B 的仿真本身一直字节精确；finalize 虽确是 OLLVM 展平的比较驱动置换（`ldrsb`+`cmp`+`csel` 经 `+0x363420`），
+  但其输入既与设备相同，输出自然相同。
+- `snapenc_B.json` 原 run0/run4 的 `encout` 也是旧早读法抓的陈旧值（idx30 `06`→`08`、idx27 `06`→`62`），已订正，
+  variant-B 自测恢复 **5/5**。
 
-> **可用性**：签名器自选 c3，被拒即换时间戳重试；~79%/次 ⇒ 3 次 >99%，低频抓取够用。
-> 另有 **capture-replay 100% 兜底**（重放 app 自签请求，`fetch_async_widgets.py`）。
+> **结果（完全闭合）**：对 `fixtures/home_main_M_vectors.json` 16 条，设备无关地 oracle 造 encA/encB → `assemble_M`
+> → `SHA256`：**encA 16/16、encB 16/16、M 16/16、`SHA256(M)==s1` 16/16**。home/main 纯离线签名 **100%**，
+> 无需设备、无需自选 c3 重试、无需 capture-replay 兜底（这些仅作历史记录保留）。
+> e2e 复现脚本见 scratchpad `e2e16.py`。
 
 ### 新增文件
 - `crawler/frida_signer/enc_oracle/cap_shaM.js` — 真 M + token + arg1 partial 一次性捕获 agent。
