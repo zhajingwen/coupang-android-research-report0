@@ -170,8 +170,8 @@ def main() -> int:
     # (4)+(5) seam and end-to-end s1, only if both enc outputs are present
     if off_encA is not None and off_encB is not None:
         all_ok &= _ok("seam(encA,encB) == device seam",
-                      build_seam(off_encA, off_encB) == dev_seam)
-        s1 = hashlib.sha256(assemble_M(off_encA, off_encB)).digest()
+                      build_seam(off_encA, off_encB, PATH) == dev_seam)
+        s1 = hashlib.sha256(assemble_M(off_encA, off_encB, PATH)).digest()
         all_ok &= _ok("SHA256(assemble_M) == token s1  [END-TO-END]", s1 == tok_s1)
         if s1 != tok_s1:
             print(f"      offline s1={s1.hex()}\n      token   s1={tok_s1.hex()}")

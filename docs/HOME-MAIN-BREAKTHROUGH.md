@@ -140,3 +140,68 @@ frida-compile crawler/frida_signer/cap_grab.js -o crawler/frida_signer/cap_grab.
 2. **商品全量抓取**：顺 `rData.requestUris.asyncProductUris` 异步拉每个 widget 的完整商品，并沿
    `nextPageKey`/`nextUrl` 翻页，归一化成商品 schema（参考 `coupang_crawler.py` 的 brand-shop 归一化）。
 3. **时效/自动化**：`grab → replay` 串成一步（抓完立即重放），缩短 `c3` 时效窗口风险。
+
+---
+
+## 8. 纯离线签名攻关进展（2026-12-03，真 M 捕获逐层定位）
+
+用 `crawler/frida_signer/enc_oracle/cap_shaM.js`（hook SHA256 core `+0x165e78`，签名
+`sha256(x0=msg, x1=len, x2=out)`；**len=70 的调用输入即真 M，输出即 s1**）抓到 home/main
+的 **ground-truth M**（16 条，`SHA256(M)==device s1` 自证），对 `OfflineS1` 逐层 diff，定位并
+修复了两处此前不知道的"home/main 泛化"差异。驱动脚本 `crawler/verify_s1_shaM.py`。
+
+### 修复 1 — enc-input 哈希方向由 c3 奇偶门控（A/B 统一）
+native SHA core 会对输入缓冲做**就地反转**；用哪个方向由该次签名的 **c3 毫秒时间戳奇偶**决定：
+
+> **c3 偶 → 正向 `SHA256(x)`；c3 奇 → 反向 `SHA256(x[::-1])`**，**同一规则**同时作用于
+> `enc_input_A`（path 哈希）与 `enc_input_B`（partial 哈希）。
+
+逐层验证于 16 条真 M。设备自己也是两种都出（取决于 c3），**离线签名器自己选 c3** 即可确定方向。
+见 `enc_input.variant_for_c3()`，`OfflineS1.s1()` 自动套用。
+（修正：旧 `enc_input_B` 固定正向、旧判断"enc_A 对长 canonical 不泛化"——实为方向选错，非发散。）
+
+### 修复 2 — seam[1] 的 XOR 常数是 path 长度，不是固定 0x07
+`seam = [ encB[2], encB[3] ^ K, crc32_le(encA‖encB) ]`，其中
+
+> **K = len(path) ^ 0x0d**（path 为被签字符串的字节长度）。
+
+6 条不同 path 全部命中：`/v3/ablist`(10)→0x07、home/main(43)→0x26、lapse 异步端点(56)→0x35、
+brand-shop(55)→0x3a、home/main 无 query(30)→0x13、`/v3/ablist?x=1`(14)→0x03。
+**旧的"固定 0x07"只是 len=10 的 `/v3/ablist` 的巧合（10^0x0d==0x07）**，与 38/38 ablist 向量零回归。
+见 `s1_assemble._seam_const() / build_seam(encA,encB,path)`。离线自测 `crawler/test_seam_parity.py` → 38/38。
+
+### 修复 3 — enc_input_A 的 no-zero 规则是 nzxor，不是 nz(a^b)（A 层闭合）
+用**无 Stalker 的逐轮捕获**（`cap_rounds.js`：enc_B/enc_A 每轮 FIRSTXF 抓 buflo(32) + SHA core 抓真
+encB/encA + token）拿到 device 的 enc 输入与逐轮状态，发现 3/24 的 A 层失败处 `enc_input_A` 恰好算出
+`0x01`（= `nz(0)`），而 device 是真实公共值（如 0x36/0x31）。根因：producer 的 no-zero 规则是
+
+> **`out[i] = nzxor(src0[i], k[i&3])`**：当 `src0[i]==key` 时取**公共值**（native `cmp/csel/bic/bic/orr`），
+> 不是 `nz(a^b)` 的 1。只在某字节与其密钥字节碰撞时（约几签一次）暴露。
+
+改 `nz(a^b)→nzxor` 后 **enc_input_A == device enc_A 输入 24/24**，A 层端到端 100%（ablist 自测零回归）。
+见 `enc_input.enc_input_A`。
+
+### 残留（未闭合）— enc_B oracle 的 OLLVM 展平反转尾部 off-by-1
+三处修复后 `OfflineS1.s1()` 对 home/main **端到端 ~79%/次**（A 层 24/24、seam 16/16、方向确证；
+失败只剩 enc_B 的 finalize）。用逐轮 + 反转前缓冲对比把残留**隔离到极小范围**：
+- device vs oracle 的 **enc_B 全 10 轮入口状态逐字节相同**（`first divergent round = None`）；
+- **反转入口 `@+0x161930` 的缓冲 `buflo[0:32]` 与 x0/x1(=32) 也完全相同**（`prerev 16/16`）；
+- 仅 **反转输出差 1 字节**（pos 27/28）。即 round body 完美，发散纯在 OLLVM 控制流平坦化的就地
+  字节反转函数 `+0x161930`（反汇编 `+0x1619a4..+0x161a10` 的 `ldrb/strb` 对称 swap，dispatch 用
+  `+0x363420` 跳转表）。已排除：非输入派生（`enc_input_B==device 输入`已验）、非 seam、非方向、
+  **非 `buflo[0:64]`**（在反转入口注入正确 encA 到 `buflo[32:64]` 无效）。残留源为反转调度所依赖的
+  寄存器/跳转表仿真态，需再抓 device 在 `+0x161930` 的完整寄存器组逐指令对齐——well-scoped 的下一步。
+
+> **可用性**：签名器自选 c3，被拒即换时间戳重试；~79%/次 ⇒ 3 次 >99%，低频抓取够用。
+> 另有 **capture-replay 100% 兜底**（重放 app 自签请求，`fetch_async_widgets.py`）。
+
+### 新增文件
+- `crawler/frida_signer/enc_oracle/cap_shaM.js` — 真 M + token + arg1 partial 一次性捕获 agent。
+- `crawler/frida_signer/enc_oracle/cap_rounds.js` — 无 Stalker 的 enc_A/enc_B 逐轮状态捕获（快）。
+- `crawler/frida_signer/enc_oracle/cap_prerev.js` — 反转入口 `+0x161930` 的缓冲/长度捕获。
+- `crawler/verify_s1_shaM.py` — Stage 2 逐层验证器（driver）。
+- `crawler/test_seam_parity.py` — 无设备离线回归（seam + M 布局）38/38。
+- `fixtures/home_main_M_vectors.json`（16 条真 M，仅 enc 输出+哈希，无设备 ID）、
+  `fixtures/seam_len_vectors.json`（6 path 的 seam/K）。
+- 代码改动：`enc_input.py`（`enc_input_A` nz→**nzxor**、`enc_input_B(variant=)`、`variant_for_c3`）、
+  `s1_assemble.py`（`build_seam/assemble_M` 带 path，`_seam_const`）、`s1_signer.py`（parity 自动）。

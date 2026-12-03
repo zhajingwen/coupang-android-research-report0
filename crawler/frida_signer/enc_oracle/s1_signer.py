@@ -40,7 +40,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
-from enc_input import enc_input_A, enc_input_B   # noqa: E402
+from enc_input import enc_input_A, enc_input_B, variant_for_c3   # noqa: E402
 from enc_full import EncOracle                    # noqa: E402
 from s1_assemble import assemble_M                 # noqa: E402
 import hashlib                                     # noqa: E402
@@ -73,15 +73,23 @@ class OfflineS1:
         """enc variant B (device-free). Returns 32 bytes, or None if emulation stalled."""
         return self._oracle_B.enc(b_in)
 
-    def s1(self, path: str, c3, partial: str, variant_A: str | None = None) -> bytes:
-        """Return the 32-byte s1 for this request (raw bytes; b64 it for token field s1)."""
-        a_in = enc_input_A(path, c3, variant=variant_A or self.variant_A)
-        b_in = enc_input_B(partial)
+    def s1(self, path: str, c3, partial: str, variant: str | None = None) -> bytes:
+        """Return the 32-byte s1 for this request (raw bytes; b64 it for token field s1).
+
+        The enc-input hash direction is gated by c3 parity (EVEN c3 -> forward,
+        ODD c3 -> reversed) and applies to BOTH A and B. Pass `variant` only to
+        override. Since a device-free signer owns c3, prefer choosing an odd/even
+        c3 and letting this pick the matching direction. seam[1] folds in the path
+        length (len(path) ^ 0x0d), so `path` must be exactly the signed string.
+        """
+        v = variant or variant_for_c3(c3)
+        a_in = enc_input_A(path, c3, variant=v)
+        b_in = enc_input_B(partial, variant=v)
         enc_a = self._oracle_A.enc(a_in)
         enc_b = self._oracle_B.enc(b_in)
         if enc_a is None or enc_b is None:
             raise RuntimeError("enc oracle returned None (emulation did not finalize)")
-        return hashlib.sha256(assemble_M(enc_a, enc_b)).digest()
+        return hashlib.sha256(assemble_M(enc_a, enc_b, path)).digest()
 
 
 if __name__ == "__main__":

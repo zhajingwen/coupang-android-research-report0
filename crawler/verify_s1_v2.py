@@ -101,7 +101,7 @@ def main():
     print(f"\nencA offline = {encA.hex() if encA else None}")
     print(f"encB offline = {encB.hex() if encB else None}")
     if encA and encB:
-        s1 = hashlib.sha256(assemble_M(encA, encB)).digest()
+        s1 = hashlib.sha256(assemble_M(encA, encB, PATH)).digest()
         ok = s1 == tok_s1
         print(f"\noffline s1 = {s1.hex()}")
         print(f"token   s1 = {tok_s1.hex()}")
@@ -111,11 +111,11 @@ def main():
             # extra diagnostics: try rebuilt partial, and canonical-as-A
             b2 = signer.enc_B(enc_input_B(rebuilt_partial))
             if b2:
-                s1b = hashlib.sha256(assemble_M(encA, b2)).digest()
+                s1b = hashlib.sha256(assemble_M(encA, b2, PATH)).digest()
                 print(f"  [alt] s1 with rebuilt-partial B = {s1b.hex()}  match={s1b==tok_s1}")
             encA_c = signer.enc_A(enc_input_A(real_canonical, c3, variant="reversed"))
             if encA_c:
-                s1c = hashlib.sha256(assemble_M(encA_c, encB)).digest()
+                s1c = hashlib.sha256(assemble_M(encA_c, encB, PATH)).digest()
                 print(f"  [alt] s1 with canonical-as-A    = {s1c.hex()}  match={s1c==tok_s1}")
         return 0 if ok else 1
     print("RESULT: FAIL — enc oracle returned None"); return 1
