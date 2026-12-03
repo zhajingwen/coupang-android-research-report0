@@ -45,12 +45,12 @@ from enc_full import EncOracle                    # noqa: E402
 from s1_assemble import assemble_M                 # noqa: E402
 import hashlib                                     # noqa: E402
 
-# Default location of the app's native lib (override with CP_SO env or the ctor arg).
-DEFAULT_SO = os.environ.get(
-    "CP_SO",
-    "/Users/test/Downloads/vmp-research-dsh/work/coupang/workspace/"
-    "libs_all/lib/arm64-v8a/libcdssdk.so",
-)
+# Default location of the app's native lib. The lib ships INSIDE the repo
+# (vendored from com.coupang.mobile 9.5.1's split_config.arm64_v8a.apk) so the
+# offline signer runs anywhere with no device/APK fetch. Override with the CP_SO
+# env var or the ctor arg to point at a different build.
+_BUNDLED_SO = os.path.join(_HERE, "libs_all", "lib", "arm64-v8a", "libcdssdk.so")
+DEFAULT_SO = os.environ.get("CP_SO") or _BUNDLED_SO
 
 
 class OfflineS1:

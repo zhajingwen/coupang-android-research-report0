@@ -4,3 +4,7 @@ crawler/proxies.txt
 data/products.jsonl
 __pycache__/
 *.pyc
+# Vendored Coupang native lib for the device-free offline s1 signer.
+# Re-include it even though a global gitignore ignores *.so, so the signer
+# runs from a fresh clone with no device/APK fetch.
+!crawler/frida_signer/enc_oracle/libs_all/lib/arm64-v8a/libcdssdk.so

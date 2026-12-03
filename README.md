@@ -84,7 +84,8 @@ coupang-research/
 ├── docs/
 │   ├── ANALYSIS-AND-DESIGN.md    ← ★ the one-pager (target analysis + solution design)
 │   ├── SECURITY-MODEL.md         ← 8-layer defense-in-depth model
-│   └── API-INVENTORY.md          ← endpoints + route-admission matrix
+│   ├── API-INVENTORY.md          ← endpoints + route-admission matrix
+│   └── ENDPOINT-LIVE-TEST.md     ← ★ 33 routes re-probed with FRESH signatures (which really return data)
 ├── crawler/
 │   ├── coupang_crawler.py        ← ★ runnable PoC (offline default, live optional)
 │   ├── signer.py                 ← X-Signature (offline) + x-cp-s oracle
@@ -92,6 +93,8 @@ coupang-research/
 │   ├── xcps.py                   ← x-cp-s structure + pure-Python builder + live-token validator
 │   ├── s1_cascade.py             ← s1 = keyless 3-stage SHA-256 cascade (verified 14/14)
 │   ├── verify_s1_e2e.py          ← ★ device-free s1 end-to-end for home/main (16/16; needs the .so)
+│   ├── verify_s1_parity.py       ← offline s1 vs device native signer across 6 paths (6/6)
+│   ├── probe_endpoints.py        ← ★ live probe: every studied route, freshly signed, KR/direct
 │   ├── frida_signer/             ← host-side x-cp-s signer (two backends)
 │   │   ├── frida_sign.py         ·   Frida-RPC backend: real native signer; returns code-0 tokens
 │   │   ├── enc_oracle/           ·   device-free backend: Unicorn enc oracle + pure-Python s1 assembly

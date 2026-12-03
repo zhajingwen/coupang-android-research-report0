@@ -4,3 +4,6 @@
 # The deps below are ONLY for optional live/instrumentation modes:
 curl_cffi>=0.7      # --live crawl: TLS fingerprint that passes Akamai (L1)
 frida>=17           # frida_signer/: drive the real in-process native signer (x-cp-s)
+unicorn>=2.0        # device-free offline s1 signer: emulate the bundled libcdssdk.so
+                    #   (verify_s1_e2e.py / live_headers build_offline_headers).
+                    #   The .so itself ships in the repo — no device/APK fetch needed.

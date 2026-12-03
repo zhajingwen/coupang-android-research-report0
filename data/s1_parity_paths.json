@@ -1,0 +1,50 @@
+[
+  {
+    "path": "/modular/v1/pages/32/home/main?apiCall=false",
+    "c3": 1796307783292,
+    "match": true,
+    "device_s1": "2e65dc4847ff4718cad7527f3b9679069226fabba61cde33ece81a107fab449f",
+    "offline_s1": "2e65dc4847ff4718cad7527f3b9679069226fabba61cde33ece81a107fab449f",
+    "partial_len": 370
+  },
+  {
+    "path": "/modular/v1/pages/11/products/brand-shop?brandName=%EB%82%98%EC%9D%B4%ED%82%A4",
+    "c3": 1796307783452,
+    "match": true,
+    "device_s1": "d273959e50f66024098278974bd03b594e2554dd4a7b982a1161923e9a3d13b4",
+    "offline_s1": "d273959e50f66024098278974bd03b594e2554dd4a7b982a1161923e9a3d13b4",
+    "partial_len": 370
+  },
+  {
+    "path": "/v3/categories/all",
+    "c3": 1796307783609,
+    "match": true,
+    "device_s1": "2f404278769c4af1c239fc0bc924ab178cb0ca7801d11b3e2c8dd3afd1836016",
+    "offline_s1": "2f404278769c4af1c239fc0bc924ab178cb0ca7801d11b3e2c8dd3afd1836016",
+    "partial_len": 370
+  },
+  {
+    "path": "/v3/intro",
+    "c3": 1796307783765,
+    "match": true,
+    "device_s1": "cbc14e221d111b2b0102dbe72e46e85cfbb650a635a543a245ed27857e425a1f",
+    "offline_s1": "cbc14e221d111b2b0102dbe72e46e85cfbb650a635a543a245ed27857e425a1f",
+    "partial_len": 370
+  },
+  {
+    "path": "/v3/review/bestReview?productId=9165805224",
+    "c3": 1796307783943,
+    "match": true,
+    "device_s1": "09ce30260ba178a353d63116af3a2557277231b5a306558b6faec217dd084972",
+    "offline_s1": "09ce30260ba178a353d63116af3a2557277231b5a306558b6faec217dd084972",
+    "partial_len": 370
+  },
+  {
+    "path": "/modular/v1/endpoints/555/target-promotion-nudging?x=1",
+    "c3": 1796307784177,
+    "match": true,
+    "device_s1": "ba57b2cbd432a9786ea85a16d0f239e4d99c580afca51071301ca265eac5afd4",
+    "offline_s1": "ba57b2cbd432a9786ea85a16d0f239e4d99c580afca51071301ca265eac5afd4",
+    "partial_len": 370
+  }
+]
