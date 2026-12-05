@@ -196,6 +196,8 @@ python3 crawler/xcps.py                # x-cp-s 结构 + 确定字段 vs 线上 
 | 全部 33 条（intro/categories/home/评论/模板/门控面…） | `probe_endpoints.py` | 逐条新签，`--only`/`--anon`/`--direct` 组合 |
 | 个性化首页 + 懒加载商品流 | `replay_home.py` → `fetch_async_widgets.py` | 重放 app 自签头（home/main 必须带 x-cp-s）|
 | **任意 path 现场铸 token（真采集面）** | `live_fetch.py` | 离线铸 x-cp-s+X-Signature，签任意 URL/翻页，不吃 replay 窗口 |
+| **按品牌 + 翻页持续爬 brand-shop** | `./crawl.sh` | wrapper：source `.env` → `coupang_crawler.py --live`，透传参数 |
+| 固化凭据为 `.env`（一次性） | `make_env.py` | 从抓包提 5 凭证 + `.so` 路径 → `chmod 600` 的 `.env`（gitignore）|
 | 重新 bootstrap 凭据（换设备） | `grab_home_headers.py` | 产出新的 `home_request_capture.json` |
 
 > **`replay_home.py` vs `live_fetch.py`**：前者只能原样重放抓包里**那几条固定 URL**

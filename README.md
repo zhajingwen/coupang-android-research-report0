@@ -59,8 +59,16 @@ python3 crawler/verify_s1_e2e.py # home/main s1 device-free end-to-end -> 16/16 
 ```bash
 pip install -r crawler/requirements.txt           # curl_cffi (edge TLS fingerprint)
 python3 crawler/proxies.py --check                 # verify the Korea egress pool (L2)
-CP_SERIAL=<device> python3 crawler/coupang_crawler.py --brand "나이키" --pages 3 --live
+
+# one-time: freeze the device credentials from a capture into .env (gitignored)
+python3 crawler/make_env.py
+# then crawl any brand, auto-paging — .env is sourced for you by the wrapper:
+./crawl.sh --brand "나이키" --pages 5 --out data/nike.jsonl
 ```
+`crawl.sh` sources `.env` and runs `coupang_crawler.py --live`; all flags pass through.
+For an arbitrary `home/main`-family path (not just brand-shop), `crawler/live_fetch.py`
+mints a fresh `x-cp-s` + `X-Signature` per request from the same `.env`. The on-device
+Frida backend (`CP_SERIAL=<device> … --live`) stays supported as an alternative.
 Live mode needs two things: a **Korea egress IP** (L2) and the **on-device probe** that
 mints `x-cp-s`.
 - **L2 is handled**: `crawler/proxies.txt` holds a working KR proxy pool (QuantumProxies
@@ -83,6 +91,8 @@ coupang-android-research-report/
 ├── README.md                     ← you are here
 ├── FINDINGS.md                   ← one-screen summary of what was reproduced / what's gated
 ├── pyproject.toml  uv.lock       ← env (optional; the offline PoC is stdlib-only)
+├── crawl.sh                      ← live-crawl wrapper: source .env → coupang_crawler.py --live
+├── tools/grab_credential.md      ← how to capture the 5 one-time device credentials
 ├── docs/
 │   ├── ANALYSIS-AND-DESIGN.md    ← ★ the one-pager (target analysis + solution design)
 │   ├── SECURITY-MODEL.md         ← 8-layer defense-in-depth model
@@ -93,6 +103,8 @@ coupang-android-research-report/
 │   └── RUNBOOK.md                ← step-by-step repro / live-mode operator guide
 ├── crawler/
 │   ├── coupang_crawler.py        ← ★ runnable PoC (offline default, live optional)
+│   ├── make_env.py               ← freeze device creds from a capture into .env (for --live)
+│   ├── live_fetch.py             ← ★ device-free fetch of ANY cmapi path (fresh x-cp-s per request)
 │   ├── signer.py                 ← X-Signature (offline) + x-cp-s oracle
 │   ├── xcps.py                   ← x-cp-s structure + pure-Python builder + live-token validator
 │   ├── s1_cascade.py             ← s1 = keyless 3-stage SHA-256 cascade (verified 14/14)

@@ -75,15 +75,26 @@ brand-shop 用 `coupang_crawler.py --src`。
 
 ### 3.1 一次性凭据（不用连手机，从仓库内的抓包里取）
 
+推荐：一条命令把 5 个凭证（`pcid / c4 / c7 / s6 / coupang-app`）+ `.so` 路径固化成
+`.env`（`chmod 600`，已 gitignore）。`crawl.sh` / `live_fetch.py` / `probe_endpoints.py`
+之后都从它读：
+
 ```bash
-export CP_PCID=17957745415263935439341      # 抓包 coupang-app 描述串里的 23 位 install id
+python3 crawler/make_env.py       # 读 data/home_request_capture.json → 写 ./.env
+set -a; . ./.env; set +a          # 需要在当前 shell 用 env 时手动 source（crawl.sh 会自动 source）
+```
+
+手动方式（等价）：
+
+```bash
+export CP_PCID=17957745415263935439341      # = coupang-app.split('|')[12] 那串数字 install id
 export CP_COUPANG_APP=$(python3 -c "import json;c=json.load(open('data/home_request_capture.json'));print([r for r in c['grab'] if 'home/main' in r['url']][0]['headers']['coupang-app'])")
 ```
 
-- `CP_PCID` 已用抓包验证：对它复算 `X-Signature` **27/27 命中**历史请求。
+- `CP_PCID` 精确位置 = `coupang-app` 描述串 **`split('|')[12]`**（数字串，**不是** `parts[6]`/`parts[9]`
+  的 UUID/hex）。用 `x-timestamp` 复算 `X-Signature` 字节精确命中历史请求（详见 `tools/grab_credential.md`）。
   也可以不设，让脚本走 `adb` 从 `wl_pcid` 读（需要真机/模拟器）。
-- `c4 / c7 / s6` 脚本自己从 `data/home_request_capture.json` 里解，不用手填。
-- 只有 `live_headers.py` 需要你把它们导成 `CP_C4 / CP_C7 / CP_S6`。
+- `c4 / c7 / s6` 脚本自己从 `data/home_request_capture.json` 里解；`make_env.py` 会一并写进 `.env`。
 
 ### 3.2 三种打法
 
@@ -116,15 +127,39 @@ export CP_COUPANG_APP=$(python3 -c "import json;c=json.load(open('data/home_requ
 | review | review_best, review_rating |
 | cart | cart_count |
 
-### 3.3 交互式采集（brand-shop 翻页）
+### 3.3 持续采集（brand-shop 按品牌 + 翻页）
+
+一键（推荐，`.env` 已生成后）：
 
 ```bash
-export CP_PCID=... CP_COUPANG_APP=...
-.venv/bin/python crawler/coupang_crawler.py --brand "나이키" --pages 1 --live --out /tmp/live.jsonl
+./crawl.sh --brand "나이키" --pages 5 --out data/nike.jsonl
+./crawl.sh --brand "Adidas" --pages 10 --category shoes --out data/adidas.jsonl
 ```
 
-这条走 `proxies.txt` 的 KR 池（每页轮换一个粘性 IP）。`--live` 下若 `CP_PCID`/`CP_COUPANG_APP`
-都在，就用**匿名头**（brand-shop 不需要 `x-cp-s`）；否则退回真机 oracle。
+`crawl.sh` 自动 `source .env` 后跑 `coupang_crawler.py --live` 并透传所有参数，按
+`nextPageKey` 自动翻页。等价的手动写法：
+
+```bash
+set -a; . ./.env; set +a
+uv run crawler/coupang_crawler.py --brand "나이키" --pages 1 --live --out /tmp/live.jsonl
+```
+
+走 `proxies.txt` 的 KR 池（每页轮换粘性 IP）。`--live` 下若 `CP_PCID`/`CP_COUPANG_APP` 都在，
+就用**匿名头**（brand-shop 不需要 `x-cp-s`）；否则退回真机 oracle。
+
+> **注意 `--brand` vs `--category`**：此入口按 **`--brand`（品牌名）** 查 brand-shop 路由；
+> `--category` 目前只给输出**打标签**，不切换到品类接口。
+
+### 3.4 任意 path 取数（home/main 家族，现场铸全新 x-cp-s）
+
+```bash
+python3 crawler/live_fetch.py '/modular/v1/pages/32/home/main?apiCall=false&...'
+python3 crawler/live_fetch.py --from-capture --page 7 --save   # 抓包里的 home path + 追加 &curPage=7
+```
+
+与 `replay_home.py`（只能原样重放抓包里那几条固定 URL）不同，`live_fetch.py` 对**任意 path**
+用新鲜 `c3/c9/s1` 现场铸 `x-cp-s`+`X-Signature`，不吃 replay 窗口。2026-12-05 实测：原 path、
+手改 `&curPage=N`、服务端 `nextUrl` 均 HTTP 200 RET0000。
 
 ---
 
@@ -180,7 +215,7 @@ export CP_PCID=... CP_COUPANG_APP=...
 | `crawler/verify_s1_parity.py` | 离线 s1 vs 设备原生签名 6/6 | 同上 |
 | `crawler/verify_s1_homemain.py` / `verify_s1_shaM.py` / `verify_s1_v2.py` | 设备侧 M/s1 抓取回归 | 同上 |
 | `crawler/frida_signer/frida_sign.py` | 用真机当 `x-cp-s` oracle | 同上（本机未装 frida） |
-| `crawler/replay_home.py` | 重放抓包里的 home/main（旧签名，多已过期） | 仅作对照，不代表当前可达性 |
+| `crawler/replay_home.py` | 重放抓包里的 home/main（固定 URL，旧签名） | 仅作连通性对照；要任意 path 用 §3.4 的 `live_fetch.py` |
 
 ---
 
@@ -197,4 +232,15 @@ probe_endpoints.py --direct --only intro,brandshop
                              → intro 200 RET0000 6345B（新 sid）
                              → brandshop 200 RET0000 116831B / 30 cards
                              → 200/RET0000: 2/2
+```
+
+本次（2026-12-05，离线铸 token + wrapper）：
+
+```
+verify_s1_e2e.py             → 16/16 PASS（$CDSSDK_SO 指向仓库内置 .so）
+live_fetch.py --from-capture --page 7 --save
+                             → 4/4 HTTP 200 RET0000（含抓包里不存在的 &curPage=7，新鲜 token）
+make_env.py                  → 写出 .env（chmod 600，5 凭证 + .so 路径）
+./crawl.sh --brand '나이키' --pages 2
+                             → ANON 纯 Python 签名；2 页 40 商品；字段 9/9 覆盖良好，0 warning
 ```
