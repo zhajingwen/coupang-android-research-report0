@@ -9,7 +9,9 @@ requires-python = ">=3.9"
 # offline s1 signer, which emulates the vendored libcdssdk.so (shipped in-repo) to
 # run with no phone. That is why it is a default dependency, not an extra.
 dependencies = [
-    "unicorn>=2.0",   # device-free offline s1 signer (verify_s1_e2e.py, live_headers)
+    "scrapy>=2.13",
+    "scrapy-impersonate>=0.4",
+    "unicorn>=2.0", # device-free offline s1 signer (verify_s1_e2e.py, live_headers)
 ]
 
 [project.optional-dependencies]

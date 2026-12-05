@@ -1,0 +1,5 @@
+# Scrapy home-feed collector (scrapy_coupang/).
+# Layered ON TOP of crawler/requirements.txt — the offline s1 signer still needs
+# curl_cffi (TLS impersonate, also used by scrapy-impersonate) and unicorn.
+scrapy>=2.13          # spider entrypoint is `async def start()` (added in 2.13)
+scrapy-impersonate>=0.4

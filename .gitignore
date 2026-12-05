@@ -2,6 +2,10 @@
 crawler/proxies.txt
 # runtime output
 data/products.jsonl
+# SQLite collection DB (scrapy_coupang) — local data, do not commit
+data/coupang.db
+data/coupang.db-wal
+data/coupang.db-shm
 __pycache__/
 *.pyc
 # macOS cruft
