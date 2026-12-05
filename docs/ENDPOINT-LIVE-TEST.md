@@ -9,6 +9,14 @@
 `c9` 自增），签名器与设备原生签名在 6/6 路径逐字节一致。所以下表反映的是"接口此刻是否放行"，
 而不是"旧抓包还能不能用"。
 
+> **更新 2026-12-05 — 离线铸 token 对任意 path 复测通过。** 从一条抓包提取 5 个一次性凭证
+> （`pcid=coupang-app.split('|')[12]`、`c4/c7/s6` 自 `x-cp-s`、`coupang-app` 自 header）后，
+> 用 `crawler/live_fetch.py` 对抓包里**不存在**的新 path 现场铸 token：原 `home/main`、手改
+> `&curPage=4`、服务端 `nextUrl` 翻页均 **HTTP 200 RET0000**；同 path 连铸两次 token 的
+> `c3/c9/s1` 全新且≠抓包仍 200（不吃 anti-replay）。换 `/pages/16/home/main` 返回 `RET0002`
+> （业务层"无此页"，非 401/403）→ 佐证网关在**签名层已对任意 path 放行**。即 `replay_home.py`
+> 的三大局限（固定 URL / 不能翻页 / token 新鲜度）全部由离线铸 token 解除。
+
 ---
 
 ## 1. 怎么做到"真签真发"
@@ -187,7 +195,12 @@ python3 crawler/xcps.py                # x-cp-s 结构 + 确定字段 vs 线上 
 | brand-shop 商品列表（主采集面，1~9 字段） | `coupang_crawler.py` | 匿名即可，`--live` 真发，默认离线解析抓包 |
 | 全部 33 条（intro/categories/home/评论/模板/门控面…） | `probe_endpoints.py` | 逐条新签，`--only`/`--anon`/`--direct` 组合 |
 | 个性化首页 + 懒加载商品流 | `replay_home.py` → `fetch_async_widgets.py` | 重放 app 自签头（home/main 必须带 x-cp-s）|
+| **任意 path 现场铸 token（真采集面）** | `live_fetch.py` | 离线铸 x-cp-s+X-Signature，签任意 URL/翻页，不吃 replay 窗口 |
 | 重新 bootstrap 凭据（换设备） | `grab_home_headers.py` | 产出新的 `home_request_capture.json` |
+
+> **`replay_home.py` vs `live_fetch.py`**：前者只能原样重放抓包里**那几条固定 URL**
+> （path 绑定 `s1`，改参数即失效，且吃 x-cp-s 新鲜度），适合连通性冒烟；后者从同一份
+> 抓包提取 5 个一次性凭证后，对**任意 path** 现场铸全新 token，是实际可规模化的采集路径。
 
 ### 5.4 签名器复现（无接口请求，验证"本机新签=设备认可"）
 

@@ -13,6 +13,12 @@
 这推翻了交付文档此前"s1 是设备绑定"的旧假设。`s1` 的整个算法结构已 100% 逆清,除 `enc` 这一个
 字节变换(已有设备 oracle)外,每一环都已复现为纯 Python 并逐字节验证。
 
+**线上有效性(非仅 fixture 匹配)**:离线铸出的 `x-cp-s`+`X-Signature` 被 Coupang 网关接受。
+`crawler/live_fetch.py` 从一条抓包提取 5 个一次性凭证(`pcid/c4/c7/s6/coupang-app`)后,对
+**任意 path** 现场铸全新 token——原 `home/main`、手改 `&curPage=4`、服务端 `nextUrl` 翻页实测
+均 **HTTP 200 RET0000**(2026-12-05,经 KR 代理)。详见 `docs/ENDPOINT-LIVE-TEST.md` 与
+`tools/grab_credential.md`。`pcid` 精确位置 = `coupang-app.split('|')[12]`(数字串)。
+
 ---
 
 ## `s1` 完整结构(全部逆清)

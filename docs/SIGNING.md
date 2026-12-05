@@ -16,6 +16,12 @@ Keyless. The only input is the PCID (a device install id). Implemented in
 `crawler/signer.py::sign_x_signature`, matched 17/17 against on-wire captures.
 Run `python3 crawler/signer.py` to reproduce.
 
+**Sourcing the PCID (no root needed):** it is the long **digit** string at
+`coupang-app.split('|')[12]` — *not* `parts[6]` (UUID-v4) or `parts[9]` (32-char
+hex uuid), which are other device ids. The timestamp fed in is the request's
+**`x-timestamp`** header (not `c3` / `x-cp-app-req-time`). Confirmed by
+byte-exact reproduction of a captured `X-Signature`. See `tools/grab_credential.md`.
+
 ---
 
 ## 2. `x-cp-s` — structure reproduced; `s1` now closed **device-free** end-to-end
