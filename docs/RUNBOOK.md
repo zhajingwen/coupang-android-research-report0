@@ -1,3 +1,5 @@
+[English](RUNBOOK.en.md) | **中文**
+
 # RUNBOOK — 本机怎么启动、怎么打到每一个能访问的接口
 
 > 本项目**不是常驻服务**：没有 web server、没有端口要监听。
@@ -92,7 +94,7 @@ export CP_COUPANG_APP=$(python3 -c "import json;c=json.load(open('data/home_requ
 ```
 
 - `CP_PCID` 精确位置 = `coupang-app` 描述串 **`split('|')[12]`**（数字串，**不是** `parts[6]`/`parts[9]`
-  的 UUID/hex）。用 `x-timestamp` 复算 `X-Signature` 字节精确命中历史请求（详见 `tools/grab_credential.md`）。
+  的 UUID/hex）。用 `x-timestamp` 复算 `X-Signature` 字节精确命中历史请求（详见 `tools/grab_credential.zh-CN.md`）。
   也可以不设，让脚本走 `adb` 从 `wl_pcid` 读（需要真机/模拟器）。
 - `c4 / c7 / s6` 脚本自己从 `data/home_request_capture.json` 里解；`make_env.py` 会一并写进 `.env`。
 

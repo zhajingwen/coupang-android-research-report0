@@ -1,3 +1,5 @@
+**English** | [中文](README.zh-CN.md)
+
 # research/ — archived reverse-engineering scratch
 
 This folder holds **intermediate analysis artifacts** from reversing Coupang's

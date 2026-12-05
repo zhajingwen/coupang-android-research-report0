@@ -1,3 +1,5 @@
+**English** | [中文](TAIL-ANALYSIS.zh-CN.md)
+
 # `enc` tail — verified 5-stage decomposition (offline, no device)
 
 Continuation of ROUNDS.md. This round of work reconstructed the tail **offline** from

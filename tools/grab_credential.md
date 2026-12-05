@@ -1,3 +1,5 @@
+**English** | [中文](grab_credential.zh-CN.md)
+
 # Grabbing the one-time device credentials
 
 `crawler/live_headers.py` / `crawler/live_fetch.py` mint a complete, server-valid

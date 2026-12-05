@@ -20,6 +20,35 @@
 
 ---
 
+## 文档 —— 中英双语 / English
+
+仓库里的每个文档都是一个双语配对：同一份内容，中文与英文各一份文件（`X.md` + `X.zh-CN.md`；
+若原文件本身是中文，则英文版为 `X.en.md`）。两版同步维护 —— 代码、命令、路径、数字与哈希在
+两侧完全一致，只译正文（包括代码块里的说明性注释）。
+
+| 文档 | 中文 | English |
+|---|---|---|
+| 总览 —— README | **你在这里** | [`README.md`](README.md) |
+| 一屏结论（复现了什么 / 哪些受门禁限制） | [`FINDINGS.md`](FINDINGS.md) | [`FINDINGS.en.md`](FINDINGS.en.md) |
+| 分析与方案设计一页纸 | [`ANALYSIS-AND-DESIGN.zh-CN.md`](docs/ANALYSIS-AND-DESIGN.zh-CN.md) | [`ANALYSIS-AND-DESIGN.md`](docs/ANALYSIS-AND-DESIGN.md) |
+| 8 层安全模型 | [`SECURITY-MODEL.zh-CN.md`](docs/SECURITY-MODEL.zh-CN.md) | [`SECURITY-MODEL.md`](docs/SECURITY-MODEL.md) |
+| API 与路由准入清单 | [`API-INVENTORY.zh-CN.md`](docs/API-INVENTORY.zh-CN.md) | [`API-INVENTORY.md`](docs/API-INVENTORY.md) |
+| 请求签名（X-Signature + x-cp-s + 无密钥 s1） | [`SIGNING.zh-CN.md`](docs/SIGNING.zh-CN.md) | [`SIGNING.md`](docs/SIGNING.md) |
+| `home/main` 的脱离设备 `s1` | [`HOME-MAIN-BREAKTHROUGH.md`](docs/HOME-MAIN-BREAKTHROUGH.md) | [`HOME-MAIN-BREAKTHROUGH.en.md`](docs/HOME-MAIN-BREAKTHROUGH.en.md) |
+| 33 条接口真机复测 | [`ENDPOINT-LIVE-TEST.md`](docs/ENDPOINT-LIVE-TEST.md) | [`ENDPOINT-LIVE-TEST.en.md`](docs/ENDPOINT-LIVE-TEST.en.md) |
+| 操作手册 | [`RUNBOOK.md`](docs/RUNBOOK.md) | [`RUNBOOK.en.md`](docs/RUNBOOK.en.md) |
+| `enc` 已解码架构（各轮记录） | [`ROUNDS.zh-CN.md`](crawler/frida_signer/enc_oracle/ROUNDS.zh-CN.md) | [`ROUNDS.md`](crawler/frida_signer/enc_oracle/ROUNDS.md) |
+| `enc` 尾部解析（5 轮） | [`TAIL-ANALYSIS.zh-CN.md`](crawler/frida_signer/enc_oracle/TAIL-ANALYSIS.zh-CN.md) | [`TAIL-ANALYSIS.md`](crawler/frida_signer/enc_oracle/TAIL-ANALYSIS.md) |
+| `enc` oracle（脱离设备后端） | [`README.zh-CN.md`](crawler/frida_signer/enc_oracle/README.zh-CN.md) | [`README.md`](crawler/frida_signer/enc_oracle/README.md) |
+| 主机侧签名器 | [`README.zh-CN.md`](crawler/frida_signer/README.zh-CN.md) | [`README.md`](crawler/frida_signer/README.md) |
+| 一次性设备凭证提取教程 | [`grab_credential.zh-CN.md`](tools/grab_credential.zh-CN.md) | [`grab_credential.md`](tools/grab_credential.md) |
+| Scrapy 采集器 | [`README.zh-CN.md`](scrapy_coupang/README.zh-CN.md) | [`README.md`](scrapy_coupang/README.md) |
+| 归档的逆向草稿 | [`README.zh-CN.md`](research/README.zh-CN.md) | [`README.md`](research/README.md) |
+| 技能：oracle-divergence-debug | [`SKILL.zh-CN.md`](.claude/skills/oracle-divergence-debug/SKILL.zh-CN.md) | [`SKILL.md`](.claude/skills/oracle-divergence-debug/SKILL.md) |
+| 技能参考：`enc_B` 差一字节实战案例 | [`coupang-enc-b.zh-CN.md`](.claude/skills/oracle-divergence-debug/references/coupang-enc-b.zh-CN.md) | [`coupang-enc-b.md`](.claude/skills/oracle-divergence-debug/references/coupang-enc-b.md) |
+
+---
+
 ## 立即运行（30 秒，无网络、无设备）
 
 默认的 **离线** 模式会解析一份真实捕获的 Coupang API 响应，并输出
@@ -39,7 +68,7 @@ python3 coupang_crawler.py --brand "나이키" --category "운동화/의류"
 python3 crawler/signer.py     # X-Signature：无密钥 SHA-256，17/17 匹配
 python3 crawler/xcps.py       # x-cp-s：确定性字段对真实 live 令牌复现 -> PASS
 ```
-详见 `docs/SIGNING.md`：X-Signature 为 100% 纯 Python；x-cp-s 的确定性字段
+详见 `docs/SIGNING.zh-CN.md`：X-Signature 为 100% 纯 Python；x-cp-s 的确定性字段
 在纯 Python 中复现并验证；而 `s1` 已被 **破解为一个无密钥的 3 阶段
 SHA-256 级联**，作用于公开请求数据（`SHA256(canonical[::-1])`、
 `SHA256(partial[::-1])`，然后 `SHA256(serialize(…))`）—— 已对 14 次
@@ -78,7 +107,7 @@ Live 模式需要两样东西：一个 **韩国出口 IP**（L2），以及现�
 - **签名已不再需要设备。** s1 的 `enc`/`serialize` 步骤是无密钥的原生代码，
   现在它运行在对随包 `libcdssdk.so` 的 **Unicorn 模拟** 中 —— 因此仅凭 `.so`
   （无设备、无 Frida）即可铸出一个有效的 `x-cp-s`。对 `home/main` 这已脱离设备
-  端到端验证，16/16（`crawler/verify_s1_e2e.py`；见 `docs/SIGNING.md §2`
+  端到端验证，16/16（`crawler/verify_s1_e2e.py`；见 `docs/SIGNING.zh-CN.md §2`
   与 `docs/HOME-MAIN-BREAKTHROUGH.md §8`）。设备端的 Frida-RPC 签名器
   （`CP_SERIAL=<device> … --live`）仍作为替代后端支持。无论哪种方式，
   缺少可用签名器时 live 模式会按设计快速失败，因此绝不会发出未签名的请求。
@@ -94,7 +123,7 @@ coupang-android-research-report/
 ├── FINDINGS.md                   ← 一屏总结：复现了什么 / 哪些被门禁挡住
 ├── pyproject.toml  uv.lock       ← 环境（可选；离线 PoC 仅用标准库）
 ├── crawl.sh                      ← live 爬取 wrapper：source .env → coupang_crawler.py --live
-├── tools/grab_credential.md      ← 如何捕获 5 个一次性设备凭证
+├── tools/grab_credential.zh-CN.md      ← 如何捕获 5 个一次性设备凭证
 ├── docs/
 │   ├── ANALYSIS-AND-DESIGN.md    ← ★ 一页纸（目标分析 + 方案设计）
 │   ├── SECURITY-MODEL.md         ← 8 层纵深防御模型
@@ -140,19 +169,22 @@ coupang-android-research-report/
 │   ├── products_sample.jsonl     ← 示例输出（20 个 Nike 商品）
 │   ├── endpoint_probe_*.json · probe_live/   ← 逐路由 live 探测结果
 │   └── home_feed_live_*.json · home_request_capture.json · home_products*.jsonl
-└── research/                     ← 归档的逆向草稿（不属于交付物；见 research/README.md）
+└── research/                     ← 归档的逆向草稿（不属于交付物；见 research/README.zh-CN.md）
     ├── enc-oracle-scratch/       ← 一次性分析脚本 + 捕获 dump
     └── frida-scratch/            ← 遗留的预编译 Frida bundle
 ```
 
+上面每一个 `.md` 文件都是中英双语 —— 中英两版并排放置（`X.md` ↔ `X.zh-CN.md`；
+若原文件本身是中文，则英文版为 `X.en.md`）。完整配对索引见本文档开头。
+
 ## 交付物 → 作业项映射
 | 作业项 | 位置 |
 |---|---|
-| 分析与方案设计一页纸 | `docs/ANALYSIS-AND-DESIGN.md` |
-| 签名逆向（X-Signature + x-cp-s） | `docs/SIGNING.md`、`crawler/xcps.py` |
+| 分析与方案设计一页纸 | `docs/ANALYSIS-AND-DESIGN.zh-CN.md` |
+| 签名逆向（X-Signature + x-cp-s） | `docs/SIGNING.zh-CN.md`、`crawler/xcps.py` |
 | 简单爬虫脚本 | `crawler/coupang_crawler.py` |
-| 反爬 / 安全措施 | `docs/SECURITY-MODEL.md`、一页纸 §1.4–1.5 |
-| API / 数据源发现 | `docs/API-INVENTORY.md`、一页纸 §1.2 |
+| 反爬 / 安全措施 | `docs/SECURITY-MODEL.zh-CN.md`、一页纸 §1.4–1.5 |
+| API / 数据源发现 | `docs/API-INVENTORY.zh-CN.md`、一页纸 §1.2 |
 | 错误 / 重试 / 可扩展性 / 监控 / 数据质量 | 一页纸 §2.3–2.7 |
 
 ## 采集了什么、没采集什么

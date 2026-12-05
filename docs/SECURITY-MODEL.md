@@ -1,3 +1,5 @@
+**English** | [中文](SECURITY-MODEL.zh-CN.md)
+
 # Coupang Android — Layered Security Model
 
 > Condensed from a 23-stage reverse-engineering effort on `com.coupang.mobile` 9.5.1.

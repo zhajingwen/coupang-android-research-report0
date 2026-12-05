@@ -21,6 +21,37 @@ product/promotion data, built against the Android app `com.coupang.mobile` 9.5.1
 
 ---
 
+## Documentation — English / 中文
+
+Every document in this repo ships as a bilingual pair: the same content in English and in
+Simplified Chinese, one file each (`X.md` + `X.zh-CN.md`; where the canonical file is Chinese,
+the English counterpart is `X.en.md`). Both sides are maintained in step: code, commands,
+paths, numbers and hashes are identical across the pair; only the prose — including
+explanatory comments inside code blocks — is translated.
+
+| Document | English | 中文 |
+|---|---|---|
+| Overview — README | **this file** | [`README.zh-CN.md`](README.zh-CN.md) |
+| One-screen findings (what was reproduced / what is gated) | [`FINDINGS.en.md`](FINDINGS.en.md) | [`FINDINGS.md`](FINDINGS.md) |
+| Analysis & solution design one-pager | [`ANALYSIS-AND-DESIGN.md`](docs/ANALYSIS-AND-DESIGN.md) | [`ANALYSIS-AND-DESIGN.zh-CN.md`](docs/ANALYSIS-AND-DESIGN.zh-CN.md) |
+| 8-layer security model | [`SECURITY-MODEL.md`](docs/SECURITY-MODEL.md) | [`SECURITY-MODEL.zh-CN.md`](docs/SECURITY-MODEL.zh-CN.md) |
+| API & route-admission inventory | [`API-INVENTORY.md`](docs/API-INVENTORY.md) | [`API-INVENTORY.zh-CN.md`](docs/API-INVENTORY.zh-CN.md) |
+| Request signing (X-Signature + x-cp-s + keyless s1) | [`SIGNING.md`](docs/SIGNING.md) | [`SIGNING.zh-CN.md`](docs/SIGNING.zh-CN.md) |
+| Device-free `s1` for `home/main` | [`HOME-MAIN-BREAKTHROUGH.en.md`](docs/HOME-MAIN-BREAKTHROUGH.en.md) | [`HOME-MAIN-BREAKTHROUGH.md`](docs/HOME-MAIN-BREAKTHROUGH.md) |
+| Live re-test of all 33 routes | [`ENDPOINT-LIVE-TEST.en.md`](docs/ENDPOINT-LIVE-TEST.en.md) | [`ENDPOINT-LIVE-TEST.md`](docs/ENDPOINT-LIVE-TEST.md) |
+| Operator runbook | [`RUNBOOK.en.md`](docs/RUNBOOK.en.md) | [`RUNBOOK.md`](docs/RUNBOOK.md) |
+| `enc` decoded architecture (rounds) | [`ROUNDS.md`](crawler/frida_signer/enc_oracle/ROUNDS.md) | [`ROUNDS.zh-CN.md`](crawler/frida_signer/enc_oracle/ROUNDS.zh-CN.md) |
+| `enc` tail analysis (5 rounds) | [`TAIL-ANALYSIS.md`](crawler/frida_signer/enc_oracle/TAIL-ANALYSIS.md) | [`TAIL-ANALYSIS.zh-CN.md`](crawler/frida_signer/enc_oracle/TAIL-ANALYSIS.zh-CN.md) |
+| `enc` oracle (device-free backend) | [`README.md`](crawler/frida_signer/enc_oracle/README.md) | [`README.zh-CN.md`](crawler/frida_signer/enc_oracle/README.zh-CN.md) |
+| Host-side signer | [`README.md`](crawler/frida_signer/README.md) | [`README.zh-CN.md`](crawler/frida_signer/README.zh-CN.md) |
+| One-time device credentials how-to | [`grab_credential.md`](tools/grab_credential.md) | [`grab_credential.zh-CN.md`](tools/grab_credential.zh-CN.md) |
+| Scrapy collector | [`README.md`](scrapy_coupang/README.md) | [`README.zh-CN.md`](scrapy_coupang/README.zh-CN.md) |
+| Archived reversing scratch | [`README.md`](research/README.md) | [`README.zh-CN.md`](research/README.zh-CN.md) |
+| Agent skill: oracle-divergence-debug | [`SKILL.md`](.claude/skills/oracle-divergence-debug/SKILL.md) | [`SKILL.zh-CN.md`](.claude/skills/oracle-divergence-debug/SKILL.zh-CN.md) |
+| Skill reference: the `enc_B` off-by-one worked example | [`coupang-enc-b.md`](.claude/skills/oracle-divergence-debug/references/coupang-enc-b.md) | [`coupang-enc-b.zh-CN.md`](.claude/skills/oracle-divergence-debug/references/coupang-enc-b.zh-CN.md) |
+
+---
+
 ## Run it (30 seconds, no network, no device)
 
 The default **offline** mode parses a real captured Coupang API response and emits the
@@ -145,6 +176,10 @@ coupang-android-research-report/
     ├── enc-oracle-scratch/       ← one-shot analysis scripts + capture dumps
     └── frida-scratch/            ← orphaned prebuilt Frida bundle
 ```
+
+Every `.md` file in this tree is bilingual — the English and Chinese versions sit next to each
+other (`X.md` ↔ `X.zh-CN.md`, or `X.en.md` when the canonical file is Chinese). The full pair
+index is at the top of this file.
 
 ## Deliverables → assignment mapping
 | Assignment item | Where |

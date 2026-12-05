@@ -1,3 +1,5 @@
+**English** | [中文](README.zh-CN.md)
+
 # scrapy_coupang — personalized home-feed collector (Scrapy + scrapy-impersonate)
 
 A standard Scrapy project that collects Coupang's **personalized home feed**

@@ -1,3 +1,5 @@
+**English** | [中文](README.zh-CN.md)
+
 # `enc` oracle — dynamic reverse-engineering of the s1 byte encoder
 
 Static decompilers (Ghidra 12.2, rizin) are defeated by hardened OLLVM on

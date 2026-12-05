@@ -1,3 +1,5 @@
+**English** | [中文](ROUNDS.zh-CN.md)
+
 # `enc` decoded architecture
 
 Recovered by a chosen-plaintext oracle + a per-write memory-snapshot tracer

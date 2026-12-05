@@ -1,3 +1,5 @@
+**English** | [中文](API-INVENTORY.zh-CN.md)
+
 # Coupang API & Route-Admission Inventory
 
 > Host: `cmapi.coupang.com` · App: `com.coupang.mobile` 9.5.1

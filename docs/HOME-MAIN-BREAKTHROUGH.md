@@ -1,3 +1,5 @@
+[English](HOME-MAIN-BREAKTHROUGH.en.md) | **中文**
+
 # 个性化首页 `/modular/v1/pages/32/home/main` 打通报告
 
 **日期**: 2026-12-03  ·  **目标应用**: `com.coupang.mobile` 9.5.1  ·  **主机**: `cmapi.coupang.com`
@@ -57,7 +59,7 @@
 > ⚠ 本节是攻关中途的记录；现已**完全闭合**（端到端设备无关 16/16，`SHA256(M)==s1`），详见 **§8**。
 
 `SHA256(assemble_M(encA, encB)) != token s1`（`verify_s1_v2.py` FAIL）。根因：
-- `hook_both.js` 读 `*(sp+0xf8)@CALLOFF` 的 **`M[38:70]` 在 home/main 是指针脏数据**（`enc_oracle/TAIL-ANALYSIS.md` line 477 早已记此坑），且 `SHA256(device M) != s1`（Stage 0）。
+- `hook_both.js` 读 `*(sp+0xf8)@CALLOFF` 的 **`M[38:70]` 在 home/main 是指针脏数据**（`enc_oracle/TAIL-ANALYSIS.zh-CN.md` line 477 早已记此坑），且 `SHA256(device M) != s1`（Stage 0）。
 - 38/38 的 `M = encA‖seam‖encB` 布局只在 `/v3/ablist` 向量上验过；home/main 的真 M 需从 **SHA256 core @ `+0x165e78` 的输入**捕获，才能逐层定位是 `enc_B` oracle、`seam[0:2]` 还是 M 布局在该路由上不同。
 - `enc_A` 侧完全正确；缺口在 **B 链/组装**。这是后续 polish，不阻塞取数。
 
@@ -216,4 +218,4 @@ encB/encA + token）拿到 device 的 enc 输入与逐轮状态，发现 3/24 �
   `s1_assemble.py`（`build_seam/assemble_M` 带 path，`_seam_const`）、`s1_signer.py`（parity 自动）、
   `enc_full.py`（variant-B 提取点改到 CALLOFF，修复 4）、`verify_s1_e2e.py`（设备无关 e2e 回归 16/16）。
 - 方法论沉淀：修复 4 的调试流程（“测量 vs 计算”判别法 + Unicorn 写钩子提交时序坑）已整理为 skill
-  `.claude/skills/oracle-divergence-debug/`，含本案例的逐级复盘 `references/coupang-enc-b.md`。
+  `.claude/skills/oracle-divergence-debug/`，含本案例的逐级复盘 `references/coupang-enc-b.zh-CN.md`。

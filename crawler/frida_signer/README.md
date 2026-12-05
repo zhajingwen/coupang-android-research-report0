@@ -1,3 +1,5 @@
+**English** | [中文](README.zh-CN.md)
+
 # frida_signer — host-side x-cp-s via in-process native call
 
 Two Frida tools, both built on the key enabler: **frida 17 dropped the built-in Java

@@ -1,3 +1,5 @@
+[English](FINDINGS.en.md) | **中文**
+
 # Coupang `x-cp-s` 令牌逆向 — 成果汇总
 
 **目标**:逆向 Coupang Android app(`com.coupang.mobile` 9.5.1)`x-cp-s` 请求头里的 `s1` 签名,
@@ -17,7 +19,7 @@
 `crawler/live_fetch.py` 从一条抓包提取 5 个一次性凭证(`pcid/c4/c7/s6/coupang-app`)后,对
 **任意 path** 现场铸全新 token——原 `home/main`、手改 `&curPage=4`、服务端 `nextUrl` 翻页实测
 均 **HTTP 200 RET0000**(2026-12-05,经 KR 代理)。详见 `docs/ENDPOINT-LIVE-TEST.md` 与
-`tools/grab_credential.md`。`pcid` 精确位置 = `coupang-app.split('|')[12]`(数字串)。
+`tools/grab_credential.zh-CN.md`。`pcid` 精确位置 = `coupang-app.split('|')[12]`(数字串)。
 
 ---
 
@@ -47,7 +49,7 @@ enc  = 设备无关复现 ✅（Unicorn 仿真 shipped .so，见 enc_full.py；�
 | **6 字节 seam** | `[encB[2], encB[2]^0x07] + CRC32_le(encA‖encB)` | 6/6 | `enc_oracle/s1_assemble.py` |
 | **组装 + SHA** | M 拼装 → SHA256 重建 s1 | 从真实 enc 输出重建 s1 1/1 | `enc_oracle/s1_assemble.py` |
 | **enc 前缀(10 轮)** | 见下 | 60/60 live + 12/12 离线 | `enc_oracle/enc_prefix.py` |
-| **enc 尾部** | 5 趟值合并归约(见下) | 结构完全逆清;pass 1 闭式 31/32×3 | `enc_oracle/ROUNDS.md` |
+| **enc 尾部** | 5 趟值合并归约(见下) | 结构完全逆清;pass 1 闭式 31/32×3 | `enc_oracle/ROUNDS.zh-CN.md` |
 
 **运行自测**(均通过):
 ```
@@ -132,6 +134,6 @@ python3 -I enc_oracle/enc_prefix.py   # 12/12
 
 ---
 
-*证据/轨迹:`enc_oracle/ROUNDS.md`(完整逆向日志)、`*.json`(live 捕获轨迹)、
+*证据/轨迹:`enc_oracle/ROUNDS.zh-CN.md`(完整逆向日志)、`*.json`(live 捕获轨迹)、
 `enc_oracle/*.py`(纯 Python 交付 + 自测)。原始设备标识(FCM token、UUID、sid、raw partial)
 均未写入交付文件;只提交派生/哈希数据。*

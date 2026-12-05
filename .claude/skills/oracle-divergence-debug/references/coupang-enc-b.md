@@ -1,3 +1,5 @@
+**English** | [中文](coupang-enc-b.zh-CN.md)
+
 # Worked example: the Coupang `enc_B` off-by-one-byte residual
 
 This is the case `oracle-divergence-debug` is distilled from. It is a textbook instance of a

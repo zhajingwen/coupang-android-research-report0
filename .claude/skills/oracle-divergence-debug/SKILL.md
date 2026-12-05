@@ -13,6 +13,8 @@ description: >-
   but one byte differs", stale ground-truth fixtures, OLLVM-flattened transform debugging.
 ---
 
+**English** | [中文](SKILL.zh-CN.md)
+
 # Debugging emulation-oracle divergence
 
 You have an oracle: an emulated or re-implemented version of a native routine, meant to
