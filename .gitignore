@@ -11,3 +11,6 @@ __pycache__/
 # runs from a fresh clone with no device/APK fetch.
 !crawler/frida_signer/enc_oracle/libs_all/lib/arm64-v8a/libcdssdk.so
 .venv/
+
+# device credentials — never commit
+.env
