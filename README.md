@@ -79,37 +79,56 @@ mints `x-cp-s`.
 ## Layout
 
 ```
-coupang-research/
+coupang-android-research-report/
 ├── README.md                     ← you are here
+├── FINDINGS.md                   ← one-screen summary of what was reproduced / what's gated
+├── pyproject.toml  uv.lock       ← env (optional; the offline PoC is stdlib-only)
 ├── docs/
 │   ├── ANALYSIS-AND-DESIGN.md    ← ★ the one-pager (target analysis + solution design)
 │   ├── SECURITY-MODEL.md         ← 8-layer defense-in-depth model
 │   ├── API-INVENTORY.md          ← endpoints + route-admission matrix
-│   └── ENDPOINT-LIVE-TEST.md     ← ★ 33 routes re-probed with FRESH signatures (which really return data)
+│   ├── SIGNING.md                ← ★ X-Signature + x-cp-s + the keyless s1 cascade, end to end
+│   ├── HOME-MAIN-BREAKTHROUGH.md ← ★ device-free s1 for home/main (Stage 0–2 derivation)
+│   ├── ENDPOINT-LIVE-TEST.md     ← ★ 33 routes re-probed with FRESH signatures (which really return data)
+│   └── RUNBOOK.md                ← step-by-step repro / live-mode operator guide
 ├── crawler/
 │   ├── coupang_crawler.py        ← ★ runnable PoC (offline default, live optional)
 │   ├── signer.py                 ← X-Signature (offline) + x-cp-s oracle
-│   ├── proxies.py                ← Korea egress pool loader + rotation (L2)
 │   ├── xcps.py                   ← x-cp-s structure + pure-Python builder + live-token validator
 │   ├── s1_cascade.py             ← s1 = keyless 3-stage SHA-256 cascade (verified 14/14)
 │   ├── verify_s1_e2e.py          ← ★ device-free s1 end-to-end for home/main (16/16; needs the .so)
 │   ├── verify_s1_parity.py       ← offline s1 vs device native signer across 6 paths (6/6)
+│   ├── verify_s1_homemain.py · verify_s1_shaM.py · verify_s1_v2.py · test_seam_parity.py
+│   │                              ← home/main Stage 0–2 verification drivers (see HOME-MAIN-BREAKTHROUGH.md)
 │   ├── probe_endpoints.py        ← ★ live probe: every studied route, freshly signed, KR/direct
+│   ├── grab_home_headers.py · replay_home.py · fetch_async_widgets.py · home_normalize.py · live_headers.py
+│   │                              ← home/main live-capture + replay + product normalization track
+│   ├── proxies.py                ← Korea egress pool loader + rotation (L2)
 │   ├── frida_signer/             ← host-side x-cp-s signer (two backends)
 │   │   ├── frida_sign.py         ·   Frida-RPC backend: real native signer; returns code-0 tokens
-│   │   ├── enc_oracle/           ·   device-free backend: Unicorn enc oracle + pure-Python s1 assembly
-│   │   │   ├── enc_full.py       ·     enc via Unicorn emulation of the shipped .so (no device)
-│   │   │   ├── enc_input.py  s1_assemble.py  ·  pure-Python inputs, seam, M-assembly, SHA
 │   │   ├── capture_dss.js        ·   analysis harness: captures the native signing I/O boundary
-│   │   ├── agent.js  agent.compiled.js  (prebuilt w/ frida-java-bridge; no npm needed)
+│   │   ├── agent.js · cap_*.js (+ prebuilt *.compiled.js; frida-java-bridge, no npm)
+│   │   └── enc_oracle/           ·   device-free backend: Unicorn enc oracle + pure-Python s1 assembly
+│   │       ├── enc_full.py · enc_emu.py   · enc via Unicorn emulation of the shipped .so (no device)
+│   │       ├── enc_input.py · s1_assemble.py · s1_signer.py  · pure-Python inputs, seam, M, SHA
+│   │       ├── snapenc.json · snapenc_B.json · dataseg.json  · one-time native snapshots (inputs)
+│   │       ├── ROUNDS.md · TAIL-ANALYSIS.md                  · the reversing notes
+│   │       └── libs_all/…/libcdssdk.so                       · vendored native lib (so a fresh clone runs)
 │   ├── proxies.txt               ← KR proxy credentials (gitignored; live-mode only)
 │   └── requirements.txt          ← live-mode only
 ├── fixtures/
 │   ├── brandshop_nike_page1.json ← real captured API response (offline input)
 │   ├── xcps_live_token.txt       ← real x-cp-s token (deterministic-field validation)
-│   └── s1_cascade_vectors.json   ← 14 live (H0,H1,M,s1) vectors (hashes only, no device IDs)
-└── data/
-    └── products_sample.jsonl     ← example output (20 Nike products)
+│   ├── s1_cascade_vectors.json   ← 14 live (H0,H1,M,s1) vectors (hashes only, no device IDs)
+│   ├── home_main_M_vectors.json  ← 16 home/main vectors for the device-free e2e check
+│   └── seam_len_vectors.json     ← seam/length parity vectors
+├── data/                         ← captured evidence + run outputs cited by docs/
+│   ├── products_sample.jsonl     ← example output (20 Nike products)
+│   ├── endpoint_probe_*.json · probe_live/   ← live-probe results per route
+│   └── home_feed_live_*.json · home_request_capture.json · home_products*.jsonl
+└── research/                     ← archived reversing scratch (not part of the deliverable; see research/README.md)
+    ├── enc-oracle-scratch/       ← one-shot analysis scripts + capture dumps
+    └── frida-scratch/            ← orphaned prebuilt Frida bundle
 ```
 
 ## Deliverables → assignment mapping

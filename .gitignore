@@ -4,6 +4,8 @@ crawler/proxies.txt
 data/products.jsonl
 __pycache__/
 *.pyc
+# macOS cruft
+.DS_Store
 # Vendored Coupang native lib for the device-free offline s1 signer.
 # Re-include it even though a global gitignore ignores *.so, so the signer
 # runs from a fresh clone with no device/APK fetch.
