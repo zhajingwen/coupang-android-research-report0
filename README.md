@@ -95,7 +95,8 @@ coupang-android-research-report/
 ├── tools/grab_credential.md      ← how to capture the 5 one-time device credentials
 ├── docs/
 │   ├── ANALYSIS-AND-DESIGN.md    ← ★ the one-pager (target analysis + solution design)
-│   ├── SECURITY-MODEL.md         ← 8-layer defense-in-depth model
+│   ├── SECURITY-MODEL.md         ← 8-layer defense-in-depth model (L6 归因已于 2026-12-06 修正)
+│   ├── PDP-ROUTING-BYPASS.md     ← ★ PDP 403 真因:L5 路由模板匹配缺陷(;x 中间段绕过),真机独立复现
 │   ├── API-INVENTORY.md          ← endpoints + route-admission matrix
 │   ├── SIGNING.md                ← ★ X-Signature + x-cp-s + the keyless s1 cascade, end to end
 │   ├── HOME-MAIN-BREAKTHROUGH.md ← ★ device-free s1 for home/main (Stage 0–2 derivation)
@@ -150,6 +151,7 @@ coupang-android-research-report/
 | Signature reverse-engineering (X-Signature + x-cp-s) | `docs/SIGNING.md`, `crawler/xcps.py` |
 | Simple crawler script | `crawler/coupang_crawler.py` |
 | Anti-bot / security measures | `docs/SECURITY-MODEL.md`, one-pager §1.4–1.5 |
+| PDP 取数 / 路由层绕过(403 真因) | `docs/PDP-ROUTING-BYPASS.md` |
 | API / data-source discovery | `docs/API-INVENTORY.md`, one-pager §1.2 |
 | Error / retry / scalability / monitoring / data-quality | one-pager §2.3–2.7 |
 

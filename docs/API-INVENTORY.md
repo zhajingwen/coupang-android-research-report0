@@ -33,12 +33,17 @@ Measured with the app's own OkHttp stack, logcat cleared and polled per request.
 | **200** | RET0000 | GET | `/modular/v1/pages/11/products/brand-shop` | no | low |
 | **200** | RET0000 | GET | `/v3/review/bestReview` | no | low |
 | **200** | RET0000 | GET | `/v3/review/rating-total-summary` | no | low |
-| **403** | RET9999 | GET | `/modular/v1/endpoints/2333/sdp/v2/platform/products/{id}` (**PDP**) | no | **STRONG** |
-| **403** | RET9999 | GET | `/modular/v1/pages/47/sdp-atf-ads/{id}/{vi}` | no | **STRONG** |
-| **403** | RET9999 | GET | `/modular/v1/pages/43/search-home` | no | **STRONG** |
+| **403**→**200** | RET9999→RET0000 | GET | `/modular/v1/endpoints/2333/sdp/v2/platform/products/{id}` (**PDP**) | no | ~~STRONG~~ **路由拼写**:中间段加 `;x` → 200 (112KB) |
+| **403**→200 | RET9999→RET0002 | GET | `/modular/v1/pages/47/sdp-atf-ads/{id}/{vi}` | no | ~~STRONG~~ `;x` → 到源站(缺参数) |
+| **403**→200 | RET9999→RET0002 | GET | `/modular/v1/pages/43/search-home` | no | ~~STRONG~~ `;x` → 到源站(缺参数) |
 | 404 | RET0400 | GET | `/v3/products/search` (legacy) | — | — |
 
-**Reading:** `200` and `403` coexist on one IP/session/signature — admission is **per registered route (method + path template) × device trust**, not per-IP and not per-signature. The 403s carry `RET9999 시스템 오류` with an edge-echoed `rand` (IP + timestamp), consistent with a gateway integrity gate rather than a business error.
+**Reading (旧):** `200` and `403` coexist on one IP/session/signature — admission looked like **per route × device trust**. The 403s carry `RET9999 시스템 오류` with an edge-echoed `rand`.
+
+> **修正 (2026-12-06):** 上述 403 **不是** device-trust / 完整性门禁。真实机制是 **L5 网关路径模板匹配缺陷**:
+> 在路径**中间段**插 `;matrix`(后端 `removeSemicolonContent` 先剥除)即旁路前置过滤,403→200。真机实测:
+> `.../2333/sdp/v2/platform;x/products/{id}` → **200 RET0000 · 112 KB 真实 PDP**(零签名、locked/green 真机)。
+> 完整证据与复现见 [`PDP-ROUTING-BYPASS.md`](PDP-ROUTING-BYPASS.md)。上表"STRONG/no"列按此作废。
 
 ## Brand-shop response shape (the collection surface)
 ```
