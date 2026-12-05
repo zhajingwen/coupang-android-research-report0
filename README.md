@@ -1,3 +1,5 @@
+**English** | [中文](README.zh-CN.md)
+
 # Coupang Offensive Security Take-Home — Product & Deals Collection
 
 Reverse-engineering analysis + a runnable proof-of-concept collector for Coupang's
@@ -89,6 +91,7 @@ mints `x-cp-s`.
 ```
 coupang-android-research-report/
 ├── README.md                     ← you are here
+├── README.zh-CN.md               ← 中文版 (Chinese translation)
 ├── FINDINGS.md                   ← one-screen summary of what was reproduced / what's gated
 ├── pyproject.toml  uv.lock       ← env (optional; the offline PoC is stdlib-only)
 ├── crawl.sh                      ← live-crawl wrapper: source .env → coupang_crawler.py --live
