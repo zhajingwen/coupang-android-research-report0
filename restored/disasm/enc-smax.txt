@@ -1,0 +1,12 @@
+            0x001618d4      88060091       add x8, x20, 1
+            0x001618d8      e90317aa       mov x9, x23
+            0x001618dc      ea0315aa       mov x10, x21
+            0x001618e0      eb0313aa       mov x11, x19
+        .-> 0x001618e4      4c15c038       ldrsb w12, [x10], 1
+        :   0x001618e8      0d15c038       ldrsb w13, [x8], 1
+        :   0x001618ec      9f010d6b       cmp w12, w13
+        :   0x001618f0      8cc18d1a       csel w12, w12, w13, gt
+        :   0x001618f4      290500f1       subs x9, x9, 1
+        :   0x001618f8      6c150038       strb w12, [x11], 1
+        `=< 0x001618fc      41ffff54       b.ne 0x1618e4
+            0x00161900      e00314aa       mov x0, x20

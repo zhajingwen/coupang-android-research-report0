@@ -1,0 +1,40 @@
+            0x001603c0      b486ac72       movk w20, 0x6435, lsl 16    ; '5d'
+            0x001603c4      aa88b672       movk w10, 0xb445, lsl 16
+            0x001603c8      ed10a472       movk w13, 0x2087, lsl 16
+            0x001603cc      00011fd6       br x8
+            0x001603d0      e80f81b9       ldrsw x8, [sp, 0x10c]
+            0x001603d4      e95740f9       ldr x9, [sp, 0xa8]
+            0x001603d8      2bdf8a52       mov w11, 0x56f9
+            0x001603dc      6be9b272       movk w11, 0x974b, lsl 16
+            0x001603e0      7f01166b       cmp w11, w22
+            0x001603e4      2879a8b8       ldrsw x8, [x9, x8, lsl 2]
+            0x001603e8      0b068052       mov w11, 0x30               ; '0'
+            0x001603ec      6bb1831a       csel w11, w11, w3, lt
+            0x001603f0      08686838       ldrb w8, [x0, x8]
+            0x001603f4      e90341b9       ldr w9, [sp, 0x100]
+            0x001603f8      ea0381b9       ldrsw x10, [sp, 0x100]
+            0x001603fc      29050011       add w9, w9, 1
+            0x00160400      08682a38       strb w8, [x0, x10]
+            0x00160404      e8ff40b9       ldr w8, [sp, 0xfc]
+            0x00160408      efd340b9       ldr w15, [sp, 0xd0]
+            0x0016040c      ea0f41b9       ldr w10, [sp, 0x10c]
+            0x00160410      08050011       add w8, w8, 1
+            0x00160414      e9230b29       stp w9, w8, [sp, 0x58]
+            0x00160418      ef2b0c29       stp w15, w10, [sp, 0x60]
+            0x0016041c      aa5a6bf8       ldr x10, [x21, w11, uxtw 3]
+            0x00160420      8bfa8252       mov w11, 0x17d4
+            0x00160424      28df8a52       mov w8, 0x56f9
+            0x00160428      2b3cb772       movk w11, 0xb9e1, lsl 16
+            0x0016042c      4901178b       add x9, x10, x23
+            0x00160430      4aa98952       mov w10, 0x4d4a             ; 'JM'
+            0x00160434      aa88b672       movk w10, 0xb445, lsl 16
+            0x00160438      68e9b272       movk w8, 0x974b, lsl 16
+            0x0016043c      20011fd6       br x9
+            0x00160440      49208752       mov w9, 0x3902
+            0x00160444      4993ad72       movk w9, 0x6c9a, lsl 16
+            0x00160448      1f01096b       cmp w8, w9
+            0x0016044c      890a8052       mov w9, 0x54                ; 'T'
+            0x00160450      4a2c8052       mov w10, 0x162
+            0x00160454      49b1891a       csel w9, w10, w9, lt
+            0x00160458      a95a69f8       ldr x9, [x21, w9, uxtw 3]
+            0x0016045c      2901178b       add x9, x9, x23

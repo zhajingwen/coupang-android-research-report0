@@ -125,6 +125,26 @@ python3 -I enc_oracle/enc_prefix.py   # 12/12
 
 ---
 
+## `enc` 尾部:第一个 helper 已闭式还原(2026-12-07)
+
+用 aarch64 Linux(unkernel.dev) 的原生反汇编 + 全写轨迹交叉验证,尾部不再是"3200 次不透明写":
+
+- **合并 helper `+0x1617fc`(每次 enc 调用 9 次)已逐指令解码并用纯 Python 复现**:
+  奇数位成对带符号 max → 偶数位后缀 max → `buf[k]=smax(t2[k],t1[k+1])` → `buf[len-1]=0x06`。
+  与仿真二进制 **9/9 每次签名、27/27 跨输入逐字节一致**(`restored/enc.py: merge_stage`)。
+  这也解释了输出里成片的 `0x06`:它是 helper 写的终止符,不是数据。
+- **前缀的两个 "SBOX" 其实是位旋转**:`S1[x]==rol4(x)`、`S2[x]==rol1(x)`(255/255 可达值),
+  因此 10 轮前缀是字节向量上的**带密钥仿射映射**,无需查表即可移植。
+- gather(`+0x160400`)= `buf[dst++]=buf[idxarr[src++]]`,一次捕获的 idx 列表是**单调带重复/跳过的
+  重采样**(`3 4 4 6 7 … 30 31`),`idxarr` 仍由 `+0x1604ac` 的平坦化 bucket 状态机生成 —— 这是尾部
+  唯一还没有闭式的块。
+- 尾部**对字节顺序敏感**(把尾部输入做随机置换,输出改变),因此不是"多重集规范化",不能只按直方图实现。
+
+产物:[`restored/`](restored/README.md) — `ALGORITHM.md`(算法全文)、`enc.py`、`verify.py`(7 项全过)、
+`disasm/`(unkernel 客机内生成的原生 aarch64 清单);工作台:[`tools/unkernel`](tools/unkernel/README.md)。
+
+---
+
 ## 面试可强调的点
 
 1. **推翻错误模型**:实测证明 s1 无设备密钥,只依赖公开请求数据(path、c3 时间戳、c1..c8 partial)。

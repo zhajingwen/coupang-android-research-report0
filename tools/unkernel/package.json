@@ -1,0 +1,16 @@
+{
+  "name": "unkernel",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "unkernel": "^0.3.0-261202-b033dc7"
+  }
+}

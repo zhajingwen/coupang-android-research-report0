@@ -1,0 +1,60 @@
+            0x00161dc0      9101110b       add w17, w12, w17
+            0x00161dc4      ac018052       mov w12, 0xd
+            0x00161dc8      2fbe101b       msub w15, w17, w16, w15
+            0x00161dcc      30018052       mov w16, 9
+            0x00161dd0      31048052       mov w17, 0x21               ; '!'
+            0x00161dd4      1f0000f1       cmp x0, 0
+            0x00161dd8      82158c1a       cinc w2, w12, eq
+            0x00161ddc      025962f8       ldr x2, [x8, w2, uxtw 3]
+            0x00161de0      42000e8b       add x2, x2, x14
+            0x00161de4      40001fd6       br x2
+            0x00161de8      02686d38       ldrb w2, [x0, x13]
+            0x00161dec      03686b38       ldrb w3, [x0, x11]
+            0x00161df0      02682b38       strb w2, [x0, x11]
+            0x00161df4      03682d38       strb w3, [x0, x13]
+            0x00161df8      ff010071       cmp w15, 0
+            0x00161dfc      2202901a       csel w2, w17, w16, eq
+            0x00161e00      025962f8       ldr x2, [x8, w2, uxtw 3]
+            0x00161e04      42000e8b       add x2, x2, x14
+            0x00161e08      40001fd6       br x2
+            0x00161e0c      fe5fbda9       stp x30, x23, [sp, -0x30]!
+            0x00161e10      f65701a9       stp x22, x21, [sp, 0x10]
+            0x00161e14      f44f02a9       stp x20, x19, [sp, 0x20]
+        ,=< 0x00161e18      21070034       cbz w1, 0x161efc
+        |   0x00161e1c      f503012a       mov w21, w1
+        |   0x00161e20      f30300aa       mov x19, x0
+        |   0x00161e24      a07e4093       sxtw x0, w21
+        |   0x00161e28      6a980794       bl sym.imp.malloc
+       ,==< 0x00161e2c      800600b4       cbz x0, 0x161efc
+       ||   0x00161e30      f40300aa       mov x20, x0
+       ||   0x00161e34      bf060071       cmp w21, 1
+      ,===< 0x00161e38      ab000054       b.lt 0x161e4c
+      |||   0x00161e3c      e203152a       mov w2, w21
+      |||   0x00161e40      01018052       mov w1, 8
+      |||   0x00161e44      e00314aa       mov x0, x20
+      |||   0x00161e48      5a980794       bl sym.imp.memset
+      `---> 0x00161e4c      a87a1f53       lsl w8, w21, 1
+       ||   0x00161e50      17050051       sub w23, w8, 1
+       ||   0x00161e54      e07e7e93       sbfiz x0, x23, 2, 0x20
+       ||   0x00161e58      5e980794       bl sym.imp.malloc
+      ,===< 0x00161e5c      800500b4       cbz x0, 0x161f0c
+      |||   0x00161e60      f60300aa       mov x22, x0
+      |||   0x00161e64      bf060071       cmp w21, 1
+     ,====< 0x00161e68      2b040054       b.lt 0x161eec
+     ||||   0x00161e6c      e8031f2a       mov w8, wzr
+     ||||   0x00161e70      ea031f2a       mov w10, wzr
+     ||||   0x00161e74      090dd51a       sdiv w9, w8, w21
+     ||||   0x00161e78      5f050071       cmp w10, 1
+     ||||   0x00161e7c      29a1151b       msub w9, w9, w21, w8
+    ,=====< 0x00161e80      eb010054       b.lt 0x161ebc
+    |||||   0x00161e84      6b4ae938       ldrsb w11, [x19, w9, uxtw]
+    |||||   0x00161e88      ec030a2a       mov w12, w10
+    |||||   0x00161e8c      8c050091       add x12, x12, 1
+    |||||   0x00161e90      4d050051       sub w13, w10, 1
+    |||||   0x00161e94      ce5aadb8       ldrsw x14, [x22, w13, uxtw 2]
+    |||||   0x00161e98      6f6aee38       ldrsb w15, [x19, x14]
+    |||||   0x00161e9c      ff010b6b       cmp w15, w11
+   ,======< 0x00161ea0      ea000054       b.ge 0x161ebc
+   ||||||   0x00161ea4      8c0500d1       sub x12, x12, 1
+   ||||||   0x00161ea8      9f0500f1       cmp x12, 1
+   ||||||   0x00161eac      ea030d2a       mov w10, w13
