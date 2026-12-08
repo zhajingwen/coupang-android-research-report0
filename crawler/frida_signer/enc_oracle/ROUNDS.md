@@ -1,5 +1,20 @@
 # `enc` decoded architecture
 
+> **English** | [中文](ROUNDS.zh-CN.md)
+
+> **Historical reversing log (2026-11-30). Two things below were later superseded —
+> read these corrections first:**
+> 1. **seam formula.** The `seam[1] = encB[2] ^ 0x07` written throughout this log is
+>    wrong on two counts: the byte index is `encB[3]` (not `encB[2]`), and the XOR key
+>    is `len(path) ^ 0x0d` (not a fixed `0x07`). `0x07` was a coincidence of the len-10
+>    `/v3/ablist` path (`10 ^ 0x0d == 0x07`). Ground truth is in code:
+>    `s1_assemble.py:build_seam/_seam_const`. See `../../../FINDINGS.md`.
+> 2. **the "remaining tail port" verdict.** This log ends on a *hybrid* verdict (device
+>    oracle for `enc`). `enc` now runs **device-free** in a Unicorn emulation of the
+>    shipped `.so` (`enc_full.py`), closing `s1` end-to-end for `home/main` (16/16) with
+>    no device. The byte-exact pure-Python tail port is now an *optional* nicety, off the
+>    critical path. See `TAIL-ANALYSIS.md` and `../../../docs/HOME-MAIN-BREAKTHROUGH.md §8`.
+
 Recovered by a chosen-plaintext oracle + a per-write memory-snapshot tracer
 (`cptc.js`). The first **290 writes are a straight-line prefix** (identical
 instruction sequence for every input); the tail that follows branches on data.

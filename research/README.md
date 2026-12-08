@@ -1,5 +1,7 @@
 # research/ — archived reverse-engineering scratch
 
+> **English** | [中文](README.zh-CN.md)
+
 This folder holds **intermediate analysis artifacts** from reversing Coupang's
 `x-cp-s` `s1` signer. None of it is part of the runnable deliverable or the
 reproduction chain documented in the top-level `README.md` / `docs/` — those all

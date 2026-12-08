@@ -1,5 +1,7 @@
 # Coupang API & Route-Admission Inventory
 
+> **English** | [中文](API-INVENTORY.zh-CN.md)
+
 > Host: `cmapi.coupang.com` · App: `com.coupang.mobile` 9.5.1
 > Model: **server-driven UI (SDP/RDS)** — pages return widget skeletons + product lists; ~280 numbered endpoints enumerable from the APK.
 
@@ -33,17 +35,19 @@ Measured with the app's own OkHttp stack, logcat cleared and polled per request.
 | **200** | RET0000 | GET | `/modular/v1/pages/11/products/brand-shop` | no | low |
 | **200** | RET0000 | GET | `/v3/review/bestReview` | no | low |
 | **200** | RET0000 | GET | `/v3/review/rating-total-summary` | no | low |
-| **403**→**200** | RET9999→RET0000 | GET | `/modular/v1/endpoints/2333/sdp/v2/platform/products/{id}` (**PDP**) | no | ~~STRONG~~ **路由拼写**:中间段加 `;x` → 200 (112KB) |
-| **403**→200 | RET9999→RET0002 | GET | `/modular/v1/pages/47/sdp-atf-ads/{id}/{vi}` | no | ~~STRONG~~ `;x` → 到源站(缺参数) |
-| **403**→200 | RET9999→RET0002 | GET | `/modular/v1/pages/43/search-home` | no | ~~STRONG~~ `;x` → 到源站(缺参数) |
+| **403**→**200** | RET9999→RET0000 | GET | `/modular/v1/endpoints/2333/sdp/v2/platform/products/{id}` (**PDP**) | no | ~~STRONG~~ **path-spelling**: add `;x` mid-segment → 200 (112 KB) |
+| **403**→200 | RET9999→RET0002 | GET | `/modular/v1/pages/47/sdp-atf-ads/{id}/{vi}` | no | ~~STRONG~~ `;x` → reaches origin (missing params) |
+| **403**→200 | RET9999→RET0002 | GET | `/modular/v1/pages/43/search-home` | no | ~~STRONG~~ `;x` → reaches origin (missing params) |
 | 404 | RET0400 | GET | `/v3/products/search` (legacy) | — | — |
 
-**Reading (旧):** `200` and `403` coexist on one IP/session/signature — admission looked like **per route × device trust**. The 403s carry `RET9999 시스템 오류` with an edge-echoed `rand`.
+**Reading (old):** `200` and `403` coexist on one IP/session/signature — admission looked like **per route × device trust**. The 403s carry `RET9999 시스템 오류` with an edge-echoed `rand`.
 
-> **修正 (2026-12-06):** 上述 403 **不是** device-trust / 完整性门禁。真实机制是 **L5 网关路径模板匹配缺陷**:
-> 在路径**中间段**插 `;matrix`(后端 `removeSemicolonContent` 先剥除)即旁路前置过滤,403→200。真机实测:
-> `.../2333/sdp/v2/platform;x/products/{id}` → **200 RET0000 · 112 KB 真实 PDP**(零签名、locked/green 真机)。
-> 完整证据与复现见 [`PDP-ROUTING-BYPASS.md`](PDP-ROUTING-BYPASS.md)。上表"STRONG/no"列按此作废。
+> **Correction (2026-12-06):** those 403s are **not** a device-trust / integrity gate. The real
+> mechanism is an **L5 gateway path-template matching defect**: inserting a `;matrix` **mid-segment**
+> (which the backend `removeSemicolonContent` strips first) routes around the pre-filter, 403→200.
+> Real-device result: `.../2333/sdp/v2/platform;x/products/{id}` → **200 RET0000 · 112 KB real PDP**
+> (zero signature, locked/green real device). Full evidence and reproduction in
+> [`PDP-ROUTING-BYPASS.md`](PDP-ROUTING-BYPASS.md). The "STRONG/no" column in the table above is void.
 
 ## Brand-shop response shape (the collection surface)
 ```
@@ -65,9 +69,9 @@ One captured Nike page = 20 `PRODUCT_VITAMIN` cards, `totalCount` 17,711 → ~88
 
 ## Live re-test (2026-12-03) — every route re-signed fresh, not replayed
 
-Full results **and the Python launch guide** (哪个脚本打哪条接口、参数与环境变量):
-[`ENDPOINT-LIVE-TEST.md`](ENDPOINT-LIVE-TEST.md) §5 启动说明. 33 routes probed with
-freshly minted `x-cp-s` (offline s1) + `X-Signature`:
+Full results **and the Python launch guide** (which script hits which route, params and env vars):
+[`ENDPOINT-LIVE-TEST.md`](ENDPOINT-LIVE-TEST.md) §5. 33 routes probed with freshly minted `x-cp-s`
+(offline s1) + `X-Signature`:
 
 | Outcome | Count | Routes |
 |---|---|---|
@@ -90,4 +94,5 @@ Corrections to the matrix above:
   `data/home_feed_live_1/2.json` belongs to a warmed-up app session / A-B bucket, so the home
   feed is not a stable collection surface — brand-shop remains the one that is.
 - `data/probe_live/brandshop.json` (live, 2026-12-03): 20 cards, `totalCount=82005`, prices real
-  (e.g. 44,000 → 17,000 KRW, -61%); the 9-field schema fills 14/15 internal fields, `seller` still null.
+  (e.g. 44,000 → 17,000 KRW, -61%); the 9-field schema fills 14/15 internal fields. The `seller`
+  field is only on PDP, now reachable via the `;x` routing bypass above.

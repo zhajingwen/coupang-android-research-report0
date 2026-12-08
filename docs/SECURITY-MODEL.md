@@ -1,19 +1,29 @@
 # Coupang Android — Layered Security Model
 
+> **English** | [中文](SECURITY-MODEL.zh-CN.md)
+
 > Condensed from a 23-stage reverse-engineering effort on `com.coupang.mobile` 9.5.1.
 > Full method: static (apktool/jadx) → dynamic (mitmproxy) → native (Frida/Unicorn on `libcdssdk.so`) → device signing-oracle → controlled A/B.
 
-> **⚠️ 重大修正 (2026-12-06).** 本文档旧版把高价值路由(PDP/search)的 403 归因于 **L6 设备完整性门禁
-> (Play Integrity `STRONG` + 硬件 Key Attestation)、"软件不可绕"**。该归因**已被真机实测否证**:同一台
-> bootloader 锁定、verified-boot green 的 KR 真机(PKB110),**零签名**请求下不带 `;` 同样 403、
-> **中间段插 `;matrix` 即 200 并拿满完整 PDP**。真实机制在 **L5 的路由模板匹配缺陷**(网关匹配未规范化
-> 路径 vs 后端 `removeSemicolonContent` 归一化不一致),**与设备可信度、签名均无关**。完整证据与复现见
-> [`PDP-ROUTING-BYPASS.md`](PDP-ROUTING-BYPASS.md)。下文的 L6 行与"physics problem"论断按此修正阅读。
+> **⚠️ Major correction (2026-12-06).** An earlier version of this doc attributed the 403
+> on high-value routes (PDP/search) to an **L6 device-integrity gate (Play Integrity
+> `STRONG` + hardware Key Attestation), "unbypassable in software."** That attribution is
+> **disproven by real-device testing**: on a bootloader-locked, verified-boot-green KR
+> real device (PKB110), a **zero-signature** request without `;` still 403s, while
+> **inserting a `;matrix` mid-segment returns 200 with the full PDP document**. The real
+> mechanism is an **L5 routing-template matching defect** (the gateway matches the path
+> *before* normalization, while the backend `removeSemicolonContent`-normalizes first) —
+> **independent of device trust and of the signature**. Full evidence and reproduction in
+> [`PDP-ROUTING-BYPASS.md`](PDP-ROUTING-BYPASS.md). Read the L6 row and the "physics
+> problem" claim below with this correction in mind.
 
 ## One sentence
-高价值数据(PDP/search)的 403 **不是**"verify the hardware"(L6),而是 **L5 网关的路径模板匹配缺陷**:
-准入在路径**规范化之前**做字符串匹配,后端却先剥掉 `;matrix` 再路由——同一台合规真机、零签名,
-路径中间段加 `;x` 即从 403 变 200 拿到完整文档。签名链(L3)与指纹(L1)的逆向在协议层成立,但**取数不依赖它们**。
+The 403 on high-value data (PDP/search) is **not** "verify the hardware" (L6); it is an
+**L5 gateway path-template matching defect**: admission does string matching *before* path
+normalization, while the backend strips `;matrix` before routing — so on the same compliant
+real device, zero-signature, adding a `;x` mid-segment turns 403 into 200 and returns the
+full document. The reversal of the signing chain (L3) and the fingerprint (L1) holds at the
+protocol layer, but **data access does not depend on them**.
 
 ## The 8 layers (outside-in)
 
@@ -22,30 +32,40 @@
 | L1 | Edge fingerprint | **Akamai** — TLS JA3/JA4, `_abck`/`bm_sz` cookies; 403 pages cite `errors.edgesuite.net` | plain curl / non-app TLS stacks | ✅ passed via curl_cffi `chrome` impersonation |
 | L2 | Geo / network | **Korea egress IP** required; `X-COUPANG-ORIGIN-REGION`/`TARGET-MARKET=KR` | non-KR IP → app shows "Network connection is not working" | ✅ passed via KR proxy |
 | L3 | Request signature | **`X-Signature`** = `SHA-256(X-Timestamp + pcid.takeLast(lastDigit))`, **keyless** | tamper / replay | ✅ reproduced offline, 17/17 match |
-| L3 | Request signature | **`x-cp-s`** = ECDH(P-256) + AES-GCM + monotonic counter; signs a 14-segment canonical (not just path); algo version `1.1.0` | forged requests | ✅ reproduced via native/device oracle — **但读接口服务端不验其值**:home/main 带**任意结构合法**(甚至 s1 改烂)的 token 即 200,见 [`PDP-ROUTING-BYPASS.md`](PDP-ROUTING-BYPASS.md) §一bis。取数只需头**在场**,不需值正确 |
+| L3 | Request signature | **`x-cp-s`** = 14-segment canonical + keyless 3-stage SHA-256 cascade (`s1`) + monotonic counter; algo version `1.1.0` | forged requests | ✅ reproduced device-free (Unicorn emulation) — **but read endpoints don't verify its value**: `home/main` returns 200 with any **structurally valid** token (even a corrupted `s1`), see [`PDP-ROUTING-BYPASS.md`](PDP-ROUTING-BYPASS.md) §1bis. Data access needs the header **present**, not **correct** |
 | L4 | Session | **`sid`** from `/v3/intro` → `cartSessionId` binds content requests | no session / stale `sid` → 403 or empty shell | ✅ refresh |
-| **L5** | **Gateway admission** | **路径模板黑名单,匹配发生在规范化之前**;网关比对原始 `method+path` 字符串,后端先剥 `;matrix`(`removeSemicolonContent`)再路由 | high-value routes (PDP / search / category home) 的**原样拼写** | 🔴 **真正的门 —— 且可被 `;x` 绕过(parser confusion)**,见 [`PDP-ROUTING-BYPASS.md`](PDP-ROUTING-BYPASS.md) |
-| ~~L6~~ | ~~Device integrity~~ | ~~Play Integrity `STRONG` + hardware Key Attestation~~ | — | ✅ **非取数的墙(已否证)**:locked/green 真机零签名 + `;x` 即 200;403 与设备可信度无关 |
+| **L5** | **Gateway admission** | **Path-template blacklist, matched *before* normalization**; the gateway compares the raw `method+path` string, while the backend strips `;matrix` (`removeSemicolonContent`) before routing | the **literal spelling** of high-value routes (PDP / search / category home) | 🔴 **the real gate — and bypassable via `;x` (parser confusion)**, see [`PDP-ROUTING-BYPASS.md`](PDP-ROUTING-BYPASS.md) |
+| ~~L6~~ | ~~Device integrity~~ | ~~Play Integrity `STRONG` + hardware Key Attestation~~ | — | ✅ **not the data-access wall (disproven)**: a locked/green real device, zero-signature + `;x`, returns 200; the 403 is independent of device trust |
 | L7 | Fraud / env | **Incognia** 3rd-party risk score; app self-reads `ro.kernel.qemu=1`, `ro.hardware=ranchu`, `/dev/goldfish*` | high-risk / emulator device profiles | 🟡 hookable but not the primary gate (cutting Incognia alone still 403s PDP) |
 | L8 | Behavior / account | rate limits, telemetry (`mercury.coupang.com`), login state | abnormal frequency, anomalous access | ◻️ not a reverse-engineering problem |
 
-## Three takeaways (修正后)
-1. **403 的门在 L5,不是 L6。** 高价值路由的 403 由**路由模板匹配(规范化之前)**决定,不是设备可信度。
-   同一真机、同 IP、**零签名**:原样 `platform/products/{pid}` → 403,`platform;x/products/{pid}` → 200。
-2. **L1–L3 的算法/协议逆向仍成立。** 指纹、两种签名、会话都已软件复现;但**取数不依赖签名**(可零签名 + `;x` 通)。
-3. **L6 不是取数的墙(已否证)。** Play Integrity / Key Attestation 与读取这些路由无关;整条 keybox/TEE
-   投入线对"取数据"目标无效。详见 [`PDP-ROUTING-BYPASS.md`](PDP-ROUTING-BYPASS.md)。
+## Three takeaways (post-correction)
+1. **The 403 gate is at L5, not L6.** The 403 on high-value routes is decided by **route-template
+   matching (before normalization)**, not device trust. Same real device, same IP, **zero signature**:
+   literal `platform/products/{pid}` → 403, `platform;x/products/{pid}` → 200.
+2. **The L1–L3 algorithm/protocol reversal still holds.** Fingerprint, both signatures, and the
+   session are all reproduced in software; but **data access does not depend on the signature**
+   (reachable with zero signature + `;x`).
+3. **L6 is not the data-access wall (disproven).** Play Integrity / Key Attestation are irrelevant
+   to reading these routes; the whole keybox/TEE line of effort is useless for the "get the data"
+   goal. See [`PDP-ROUTING-BYPASS.md`](PDP-ROUTING-BYPASS.md).
 
-## ~~Why we don't "bypass" L6~~ → 为什么不需要碰 L6
-取数的真实门在 **L5 路由匹配缺陷**,`;matrix` 中间段即可旁路(做黑名单+签名的前置过滤层被整体绕过)。
-Keybox 注入 / TEE attestation-key 提取等 L6 方向对"取数据"**无必要**。**无证书固定(no cert pinning)**,
-干净真机 + side-channel mitmproxy 本就能看到 PDP 流量。注:此绕过是一次网关归一化配置修复之隔的命,
-依赖它的管线须保留"回落到合规签名链"的后备(签名链逆向已闭合)。
+## ~~Why we don't "bypass" L6~~ → Why L6 never needs to be touched
+The real data-access gate is the **L5 route-matching defect**; a `;matrix` mid-segment routes
+around it (the whole blacklist+signature pre-filter layer is bypassed wholesale). L6-direction work
+(keybox injection / TEE attestation-key extraction) is **unnecessary** for "get the data." With
+**no cert pinning**, a clean real device + side-channel mitmproxy already reveals PDP traffic. Note:
+this bypass is one gateway-normalization config fix away from death, so any pipeline relying on it
+must keep a "fall back to the compliant signing chain" backup (the signing-chain reversal is closed).
 
 ## Key corrections (intellectual honesty)
-1. **(2026-12-06)** 旧版"L6 硬件门禁是 PDP 的墙、软件不可绕"——**被真机阳性对照否证**:locked/green KR
-   真机零签名 + `;x` 即 200 拿满完整 PDP。403 与设备可信度无关,是 L5 路径拼写问题。
-2. 更早的假设曾把 `x-cp-s` 的 `c7` 当作硬件 attestation 载体。解码显示它是**裸 91 字节 P-256 公钥(SPKI),
-   无证书链、无 attestation 扩展**,各路由一致——服务端无法据此验硬件。硬件证明走**带外**(Play Integrity
-   + RKP)。"IP 声誉门禁 PDP"的假设也曾被否证(真 KR 移动 IP + 新 `sid` 当时仍 403 PDP)——现知那正是
-   因为用的是**原样路径**:加 `;x` 后同样 200。
+1. **(2026-12-06)** The old claim "L6 hardware gate is the PDP wall, unbypassable in software" was
+   **disproven by a positive control on a real device**: a locked/green KR real device, zero signature
+   + `;x`, returns 200 with the full PDP. The 403 is independent of device trust — it is an L5
+   path-spelling problem.
+2. An even earlier hypothesis treated `x-cp-s`'s `c7` as a hardware-attestation carrier. Decoding
+   showed it is a **bare 91-byte P-256 public key (SPKI), no cert chain, no attestation extension**,
+   identical across routes — the server cannot verify hardware from it. Hardware proof travels
+   **out-of-band** (Play Integrity + RKP). The "IP-reputation gates PDP" hypothesis was also disproven
+   (a real KR mobile IP + fresh `sid` still 403'd PDP at the time) — now known to be because a
+   **literal path** was used: with `;x` added, it likewise returns 200.

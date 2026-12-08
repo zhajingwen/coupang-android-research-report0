@@ -1,5 +1,21 @@
 # `enc` tail — verified 5-stage decomposition (offline, no device)
 
+> **English** | [中文](TAIL-ANALYSIS.zh-CN.md)
+
+> **Two late corrections to this log (read first):**
+> 1. **seam key generalized.** Rounds 8–10 pin `seam[1] = enc(B)[3] ^ 0x07`; `0x07` was
+>    later found to be the len-10 `/v3/ablist` case of the general key `len(path) ^ 0x0d`
+>    (`10 ^ 0x0d == 0x07`). Ground truth: `s1_assemble.py:_seam_const`. See `ROUNDS.md`
+>    (top note) and `../../../FINDINGS.md`.
+> 2. **"`seller` is a hardware-attestation wall" (Round 10 close) is superseded.** The PDP
+>    403 that gates `seller` was re-investigated on a real Play-certified device
+>    (2026-12-06) and is **not** Play Integrity — it is an L5 gateway path-template
+>    matching defect, bypassable with a `;x` mid-segment (zero signature, device-independent).
+>    See `../../../docs/PDP-ROUTING-BYPASS.md`.
+>
+> The device-free closure itself (Rounds 8–10: `enc` both variants byte-exact offline,
+> `SHA256(M)==s1`) stands and is the current state.
+
 Continuation of ROUNDS.md. This round of work reconstructed the tail **offline** from
 the device full-write traces (`wst.json`, `wst_multi.json`, `dual.json`) using the
 already-verified `enc_prefix.py` as the pass-0 boundary oracle — no live device needed.

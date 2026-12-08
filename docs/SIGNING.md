@@ -1,5 +1,7 @@
 # Request Signing — Reverse Engineering & Pure-Python Reproduction
 
+> **English** | [中文](SIGNING.zh-CN.md)
+
 Coupang signs every `cmapi` request with **two independent headers**. This documents
 how far each can be reproduced in code, with every claim validated against a live
 token captured from the app's own signer on an instrumented emulator

@@ -1,68 +1,83 @@
-# PDP 打通 — 403 有两个正交成因,签名与设备可信度都不参与取数
+# PDP unlocked — the 403 has two orthogonal causes; neither signing nor device trust gates data access
 
-> **结论(两个正交成因 + 一个全局前置)**:读接口的 403 **不是签名正确性问题、不是 Play Integrity /
-> 硬件门禁**。准入由三个互不替代的开关决定:
+> **English** | [中文](PDP-ROUTING-BYPASS.zh-CN.md)
+
+> **Conclusion (two orthogonal causes + one global prerequisite):** the 403 on read endpoints
+> is **not a signature-correctness problem, and not Play Integrity / a hardware gate**. Admission
+> is decided by three non-substitutable switches:
 >
-> | 开关 | 触发 403/401 的条件 | 破法 | 代表路由 |
+> | Switch | Condition that triggers 403/401 | How to break it | Representative routes |
 > |---|---|---|---|
-> | **A 路由黑名单** | 原样 `method+path` 命中黑名单模板(网关在**规范化之前**做字符串匹配) | 中间段插 `;matrix`(后端 `removeSemicolonContent` 先剥除,网关已失配) | PDP 2333 / search-filter 152 / reco / campaigns / splash / single-ad |
-> | **B 缺 token** | 缺 `x-cp-s` 头 | 带**任意结构合法**的 `x-cp-s`——**服务端不验其密码学值**(改烂 s1 仍 200) | home/main |
-> | **C 全局前置** | 缺 `coupang-app` | 带合法 `coupang-app` 描述符(+ KR 出口 IP) | 全部 |
+> | **A. Route blacklist** | the literal `method+path` hits a blacklist template (the gateway string-matches **before** normalization) | insert a `;matrix` mid-segment (the backend `removeSemicolonContent` strips it first, so the gateway already mismatched) | PDP 2333 / search-filter 152 / reco / campaigns / splash / single-ad |
+> | **B. Missing token** | the `x-cp-s` header is absent | send any **structurally valid** `x-cp-s` — **the server does not verify its cryptographic value** (a corrupted s1 still 200s) | home/main |
+> | **C. Global prerequisite** | `coupang-app` is missing | send a valid `coupang-app` descriptor (+ KR egress IP) | all |
 >
-> **A 与 B 正交、不互相替代**:合法 token 对 PDP 无效(仍 403),`;x` 对 home/main 的 403 也不是靠它破(靠 token)。
-> 三者**都与签名正确性、设备可信度无关**。这解释了早先"403 归因"为何混乱:**不同路由的 403 根因根本不同**。
+> **A and B are orthogonal, not substitutes:** a valid token does nothing for PDP (still 403), and
+> `;x` is not what breaks home/main's 403 (the token is). None of the three has anything to do with
+> signature correctness or device trust. This explains why the earlier "403 attribution" was so
+> confused: **the root cause of the 403 differs per route.**
 >
-> 这条**否证**了既有交付的核心归因(见 `SECURITY-MODEL.md` 旧版 L6 "硬件完整性门禁、软件不可绕")。
-> **战略含义**:对**取数据**目标,整套 `s1` 逆向(`FINDINGS.md`)**不是必需的**——它是"app 如何构造签名"的协议
-> 逆向成果,但服务器在这些读接口上**基本不验签名值**。两件事必须分开讲。
+> This **disproves** the deliverables' core attribution (see the old L6 "hardware-integrity gate,
+> unbypassable in software" in `SECURITY-MODEL.md`). **Strategic implication:** for the **data-access**
+> goal, the entire `s1` reversal (`FINDINGS.md`) **is not required** — it is a protocol-RE result about
+> "how the app constructs the signature," but the server **barely verifies the signature value** on
+> these read endpoints. The two things must be told apart.
 
-验证口径:**本次独立复现(2026-12-06)** 的行标 `[repro]`;其余来自原始发现报告的标 `[report]`。
+Verification convention: rows from **this independent reproduction (2026-12-06)** are tagged `[repro]`;
+the rest, from the original discovery report, are tagged `[report]`.
 
-> **⚠️ 运营协议(必读,2026-12-06 修正)**
-> 1. **HTTP 200 ≠ 打通。** 判据必须看 body 的 `rCode`:`RET0000` 且 >200 B 才是真数据;`RET0002`=缺业务参数、
->    `RET9999`=业务错、`RET0000`≤200 B(常 39 B)=空壳。只记 HTTP status 会把一半"失败"误计为"通过"。
-> 2. **`;x` 不是通用破法,会打坏"本来就通"的路由。** `;` 段被下游 handler 当成路径/参数的一部分,业务参数
->    解析随之作废。实测 `[repro]`:`/v3/intro` 原样 **200 RET0000 6 345 B** → `/v3;x/intro` 退化为 **200 RET0002 465 B**。
-> 3. **正确流程:先原样请求;仅当原样 403 才追加中间段 `;x`;两步都按 `rCode` 判。** `;x` 只用于 A 类(原样 403)路由。
-> 4. **A 类还要再分 resolver(2026-12-06 两路由确认):** `;x` 只对 **SDP 平台类**路由有效(matrix 参数被剥,如
->    PDP 2333/2334/2335);对 **GenericPageResolver** 路由**永远无效**(要精确模板、不剥 matrix,`;x` 后报
->    `Not matched pageMapping pattern`,如 `link-categories/components`、`pages/43/search-home`)。插 `;x` 前先判归属。
+> **⚠️ Operational protocol (must-read, corrected 2026-12-06)**
+> 1. **HTTP 200 ≠ unlocked.** The criterion must be the body's `rCode`: `RET0000` **and** >200 B is real
+>    data; `RET0002` = missing business params, `RET9999` = business error, `RET0000` ≤200 B (often 39 B)
+>    = empty scaffold. Recording only the HTTP status miscounts half the "failures" as "passes."
+> 2. **`;x` is not a universal fix — it breaks routes that already work.** The `;` segment is taken as
+>    part of the path/param by downstream handlers, voiding business-param parsing. Measured `[repro]`:
+>    `/v3/intro` literal → **200 RET0000 6,345 B**, but `/v3;x/intro` degrades to **200 RET0002 465 B**.
+> 3. **Correct flow: request literal first; only if literal 403s, add a `;x` mid-segment; judge both
+>    steps by `rCode`.** `;x` is only for class-A (literal-403) routes.
+> 4. **Class A splits further by resolver (two routes confirmed 2026-12-06):** `;x` works only on
+>    **SDP-platform** routes (matrix params are stripped, e.g. PDP 2333/2334/2335); it **never** works on
+>    **GenericPageResolver** routes (which need the exact template and do not strip matrix params — with
+>    `;x` they report `Not matched pageMapping pattern`, e.g. `link-categories/components`,
+>    `pages/43/search-home`). Judge the route's resolver before inserting `;x`.
 
 ---
 
-## 一、独立复现实测(2026-12-06, PKB110 真机)
+## 1. Independent reproduction (2026-12-06, PKB110 real device)
 
-设备:OnePlus/OPPO **PKB110** / Android **16** (SDK 36) / arm64-v8a,
-`ro.boot.flash.locked=1`、`ro.boot.verifiedbootstate=green`,无 root(shell uid 2000),
-出口 IP = **Korea Telecom / Jeonju / KR**(满足 L2)。app `com.coupang.mobile` **9.5.2**。
+Device: OnePlus/OPPO **PKB110** / Android **16** (SDK 36) / arm64-v8a,
+`ro.boot.flash.locked=1`, `ro.boot.verifiedbootstate=green`, no root (shell uid 2000),
+egress IP = **Korea Telecom / Jeonju / KR** (satisfies L2). App `com.coupang.mobile` **9.5.2**.
 
-请求经 `adb shell curl` 在真机上发出(KR 出口)。关键:**完全不带 `x-cp-s`、不带 `X-Signature`,
-且故意使用一份不匹配的模拟器 `coupang-app` 描述符**(`sdk_gphone64_arm64` / Android 14)——
-只保留 `coupang-app`(硬要求)+ UA + KR 头。同一组 header,**只改路径**:
+Requests are sent on the real device via `adb shell curl` (KR egress). Key: **no `x-cp-s`, no
+`X-Signature` at all, and deliberately a non-matching emulator `coupang-app` descriptor**
+(`sdk_gphone64_arm64` / Android 14) — keeping only `coupang-app` (hard requirement) + UA + KR
+headers. Same header set, **only the path changes**:
 
-| 路径(PDP 主文档 2333, `pid=9521960867`) | 结果 | `[repro]` |
+| Path (PDP main doc 2333, `pid=9521960867`) | Result | `[repro]` |
 |---|---|---|
-| `/modular/v1/endpoints/2333/sdp/v2/platform/products/{pid}`(原样) | **403 · RET9999 · 112 B** | ✅ |
-| `.../sdp/v2/platform;x/products/{pid}`(中间段 `;x`) | **200 · RET0000 · 112 490 B · 真实 rData** | ✅ |
-| `.../sdp/v2/platform/products/{pid};x`(**末段** `;x`) | **403 · RET9999 · 112 B** | ✅ |
-| `/v3/intro`(基线对照) | **200 · RET0000 · 6 345 B** | ✅ |
-| `/v3/categories/home`(原样) | **403 · 112 B** | ✅ |
-| `/v3/categories;x/home`(中间段 `;x`) | **200 · RET0002**(到达源站,缺参数) | ✅ |
+| `/modular/v1/endpoints/2333/sdp/v2/platform/products/{pid}` (literal) | **403 · RET9999 · 112 B** | ✅ |
+| `.../sdp/v2/platform;x/products/{pid}` (mid-segment `;x`) | **200 · RET0000 · 112,490 B · real rData** | ✅ |
+| `.../sdp/v2/platform/products/{pid};x` (**last segment** `;x`) | **403 · RET9999 · 112 B** | ✅ |
+| `/v3/intro` (baseline control) | **200 · RET0000 · 6,345 B** | ✅ |
+| `/v3/categories/home` (literal) | **403 · 112 B** | ✅ |
+| `/v3/categories;x/home` (mid-segment `;x`) | **200 · RET0002** (reaches origin, missing params) | ✅ |
 
-200 文档确为真实 PDP(非伪装成 200 的错误页):`originalPrice=356000`、`finalPrice=227000`、
-真实 `itemId=28386570866` / `vendorItemId=95338123422`、`soldOut=false`、`stockStatus` 齐全
-(Nike Air Force 1 '07 LV8,与原始报告数字一致)。
+The 200 document is genuinely the real PDP (not an error page disguised as 200): `originalPrice=356000`,
+`finalPrice=227000`, real `itemId=28386570866` / `vendorItemId=95338123422`, `soldOut=false`, full
+`stockStatus` (Nike Air Force 1 '07 LV8, matching the original report's numbers).
 
-**读数(本次独立复现强化了原报告最反直觉的两条)**:
-零签名 + 不匹配的设备描述符,`platform;x` 仍 200 并拿满 112 KB 真实数据
-⇒ **403 与签名无关、与设备可信度/描述符无关,只与路径拼写有关**。因为本次能零签名通过,
-可进一步推断:**签名校验与路由黑名单在同一个被 `;x` 旁路的前置过滤层里**——不是"PDP 端点接受
-无签名请求",而是"`;x` 整体旁路了那层前置过滤"。
+**Reading (this independent repro reinforced the report's two most counter-intuitive points):**
+zero signature + a non-matching device descriptor, `platform;x` still 200s with the full 112 KB of real
+data ⇒ **the 403 is unrelated to the signature and unrelated to device trust/descriptor — only to path
+spelling.** Because this passes with zero signature, one can further infer: **signature verification and
+the route blacklist live in the same pre-filter layer that `;x` bypasses** — it's not "the PDP endpoint
+accepts unsigned requests," it's "`;x` bypasses that pre-filter layer wholesale."
 
-### 复现命令(可直接重跑)
+### Reproduction commands (rerun directly)
 
 ```bash
-# 在真机上(KR 出口),APP 为任意一份 coupang-app 描述符
+# On the real device (KR egress), APP = any coupang-app descriptor
 APP=$(cat /data/local/tmp/app.txt)
 H=(-H "coupang-app: $APP" -H "User-Agent: okhttp/4.9.3" \
    -H "X-COUPANG-TARGET-MARKET: KR" -H "X-COUPANG-ORIGIN-REGION: KR")
@@ -75,186 +90,218 @@ curl -s -o /dev/null -w "%{http_code} %{size_download}\n" "${H[@]}" \
 
 ---
 
-## 一bis、两个正交成因的判别实验(2026-12-06, PKB110 真机)`[repro]`
+## 1bis. Discriminating the two orthogonal causes (2026-12-06, PKB110 real device) `[repro]`
 
-同一台真机、KR 出口。token 取自一份真实抓包的 `x-cp-s`(724 B,`c1..c9,s1,s2,s3,s6` 齐全),但其
-`c3` 时间戳 / `c9` 计数器均为数日前旧值;另造一份**把 `s1` 前 8 字节改成 `AAAAAAAA`** 的"值改烂"token。
+Same real device, KR egress. The token is taken from a real captured `x-cp-s` (724 B, `c1..c9, s1, s2, s3, s6`
+complete), but its `c3` timestamp / `c9` counter are days-old; a second "value-corrupted" token was made by
+**changing the first 8 bytes of `s1` to `AAAAAAAA`**.
 
-| 请求(仅改一个变量) | 结果 | 读数 |
+| Request (one variable changed) | Result | Reading |
 |---|---|---|
-| **home/main** 只有 `coupang-app`+UA(无 token) | **403 · 109 B** | 缺 token → 封(成因 B) |
-| home/main **+ 旧但结构合法 token** | **200 · 136 024 B 真实数据** | token **在场**即解封 |
-| home/main **+ `s1` 改烂的 token** | **200 · 136 024 B** | ⇒ **服务端不验 `s1` 的密码学值,只检查头是否结构合法** |
-| home/main + token + 中间段 `;x` | 200 · 169 B(stub) | `;x` 不改变 home/main 的解封(靠 token);路由被改故返回 stub |
-| **PDP 2333 + 合法 token,不加 `;x`** | **403 · 108 B** | ⇒ **token 对 A 类路由无效** |
-| **PDP 2333 + `;x`,不带 token** | **200 · 112 490 B** | ⇒ `;x` 才是 A 类的破法 |
+| **home/main** with only `coupang-app`+UA (no token) | **403 · 109 B** | missing token → blocked (cause B) |
+| home/main **+ old but structurally valid token** | **200 · 136,024 B real data** | token **present** → unblocked |
+| home/main **+ token with corrupted `s1`** | **200 · 136,024 B** | ⇒ **server does not verify `s1`'s cryptographic value, only that the header is structurally valid** |
+| home/main + token + mid-segment `;x` | 200 · 169 B (stub) | `;x` doesn't change home/main's unblock (that's the token); the route changes, so it returns a stub |
+| **PDP 2333 + valid token, no `;x`** | **403 · 108 B** | ⇒ **the token does nothing for class-A routes** |
+| **PDP 2333 + `;x`, no token** | **200 · 112,490 B** | ⇒ `;x` is the break for class A |
 
-**关键**:第 3 行(改烂 s1 仍 200)比"旧 token 仍 200"强一档——排除了"只是重放窗口"的解释,坐实
-**home/main 不校验签名值**。第 5/6 行证明 A(路由)与 B(token)**正交**:各修各的、不互相替代。
+**Key:** row 3 (corrupted s1 still 200) is a notch stronger than "old token still 200" — it rules out the
+"just a replay window" explanation and nails down that **home/main doesn't verify the signature value**.
+Rows 5/6 prove A (route) and B (token) are **orthogonal**: each fixes its own thing, neither substitutes.
 
-> **边界(诚实标注)**:"改烂 s1 仍 200" 目前只在 **home/main** 上验证。是否所有 B 类路由皆如此、
-> 是否存在**结构**下限校验(c3 时间窗 / 字段齐全 / base64 合法),尚未穷尽——本次 token 是真实结构、
-> 仅改了 `s1` 值。要下"全局不验值"结论,还需再测几条 B 类路由 + 一个结构非法的 token。
+> **Boundary (honestly flagged):** "corrupted s1 still 200" is only verified on **home/main** so far. Whether
+> all class-B routes behave this way, and whether a **structural** floor check exists (c3 time window / field
+> completeness / valid base64), is not exhausted — this token was real-structured with only the `s1` value
+> altered. A "never verifies the value globally" conclusion needs a few more class-B routes + a structurally
+> invalid token.
 
 ---
 
-## 二、原始报告的扩展矩阵 `[report]`
+## 2. Extended matrix from the original report `[report]`
 
-> 以下未在本次 2026-12-06 复现中逐条重跑,按原始发现报告记录;机制与本次实测一致。
+> The following were not each re-run in the 2026-12-06 repro; recorded per the original discovery report;
+> the mechanism matches this repro.
 
-- `;` 的**值**无关(`x` / `1` / 空 / `k=v` 都行);**位置**必须是**中间段**(非末段产品 id 段)。
-- 对新商品同样成立(`9816951075`,`platform;x` → 200 · 103 247 B)⇒ 非单商品缓存巧合。
-- **非 CDN 缓存**:绕过响应头 `server: envoy`、`x-edge-to-origin-time`、`x-cp-envoy-duration`,
-  无 `age`/`x-cache`;同路径不同 query 返回不同长度(112 KB 骨架 vs 17 KB 精简)⇒ 源站实时生成。
-- 同手法对其余"被封"路由有效:
+- The `;`'s **value** is irrelevant (`x` / `1` / empty / `k=v` all work); the **position** must be a
+  **mid-segment** (not the last product-id segment).
+- Holds for new products too (`9816951075`, `platform;x` → 200 · 103,247 B) ⇒ not a single-product cache fluke.
+- **Not CDN cache:** bypass responses carry `server: envoy`, `x-edge-to-origin-time`, `x-cp-envoy-duration`,
+  no `age`/`x-cache`; the same path with different queries returns different lengths (112 KB skeleton vs 17 KB
+  trimmed) ⇒ origin generates in real time.
+- The same trick works on other "blocked" routes:
 
-| 路由 | 原样 | 加 `;x` |
+| Route | literal | with `;x` |
 |---|---|---|
-| `/modular/v1/endpoints/1/recommendation/feeds`(推荐流) | 403 | **200 · 586 304 B · RET0000** |
-| `/modular/v1/pages/43/search-home` | 403 | 200 · RET0002(缺参数) |
-| `/modular/v1/pages/47/sdp-atf-ads/{pid}/1` | 403 | 200 · RET0002(缺参数) |
+| `/modular/v1/endpoints/1/recommendation/feeds` (reco stream) | 403 | **200 · 586,304 B · RET0000** |
+| `/modular/v1/pages/43/search-home` | 403 | 200 · RET0002 (missing params) |
+| `/modular/v1/pages/47/sdp-atf-ads/{pid}/1` | 403 | 200 · RET0002 (missing params) |
 | `/modular/v1/endpoints/12434/sdp/v2/platform/independent-handlebar/...` | 403 | **200** |
-| `/v3/products/{pid}` | 非 JSON | 200 · RET0002 |
+| `/v3/products/{pid}` | non-JSON | 200 · RET0002 |
 
-⇒ 被"封"的不是数据,是**拼写**。真拿到完整 payload 的是 **2333 PDP** 与 **recommendation/feeds**;
-v3/categories、search-home、sdp-atf-ads、v3/products 加 `;x` 后到达源站但 RET0002(缺业务参数)。
+⇒ what's "blocked" is not the data, it's the **spelling**. The ones that actually return a full payload are
+**2333 PDP** and **recommendation/feeds**; v3/categories, search-home, sdp-atf-ads, v3/products reach origin
+with `;x` but RET0002 (missing business params).
 
-### PDP 文档结构(SDP / 服务端驱动 UI)`[report]`
+### PDP document structure (SDP / server-driven UI) `[report]`
 
 ```
 2333 ;x → rData.pageList[6]: PAGE_ATF(46 widgets) / HANDLEBAR / PRICING_HANDLEBAR /
                              OPTION_PICKER / PAC_HANDLEBAR / UPROTOCOL_BOTTOM_SHEET
-          内含 8 个 2334 子文档 URL(每尺码一个)+ 1 个 2335 handlebar URL
+          contains 8 sub-doc URLs for 2334 (one per size) + 1 handlebar URL for 2335
 2334 ;x → TYPE_BASE_INFO: itemBasicInfo{itemName,itemId,vendorItemId} /
                           priceInfo{finalPrice,originalPrice,discountRate} /
-                          stockInfo{soldOut,stockStatus}  ← 含 "Low in stock (1 left)"
-2335 ;x → handlebar: 卖家 / 配送 / 优惠块(seller 字段在此,此前唯一缺失字段)
+                          stockInfo{soldOut,stockStatus}  ← incl. "Low in stock (1 left)"
+2335 ;x → handlebar: seller / shipping / promo blocks (the seller field is here, the one
+                     previously-missing field)
 ```
 
-字段覆盖 **9/9**:`productId`、`name`、`options`、`brand`、`category`、`seller`、`listPrice`、
-`salePrice`、`discountPct`。
+Field coverage **9/9**: `productId`, `name`, `options`, `brand`, `category`, `seller`, `listPrice`,
+`salePrice`, `discountPct`.
 
 ---
 
-## 二bis、真实覆盖率与数据面(诚实口径,2026-12-06)`[report]`
+## 2bis. Real coverage and data surfaces (honest accounting, 2026-12-06) `[report]`
 
-> 勘误:早先 72 条普查只记 HTTP status,把 `200+RET0002/RET9999` 误计为"通过"。按 `rCode` 重判 34 条
-> status=200 的路由后,**真正返回数据(`RET0000` 且 >200 B)只有 6 条**;10 条空壳(≤200 B)、12 条 `RET0002`
-> 缺参数、3 条 `RET9999` 业务错、3 条空/失败。
+> Erratum: the earlier 72-route sweep recorded only HTTP status and miscounted `200+RET0002/RET9999` as
+> "passes." Re-judging the 34 status-200 routes by `rCode`, **only 6 actually return data (`RET0000` and
+> >200 B)**; 10 empty scaffolds (≤200 B), 12 `RET0002` missing-params, 3 `RET9999` business errors, 3
+> empty/failed.
 
-**已确证拿到数据的 6 个面:**
+**6 surfaces confirmed returning data:**
 
-| 数据面 | 路由 | 取法 | 体积 |
+| Surface | Route | Method | Size |
 |---|---|---|---|
-| PDP 全字段(9/9) | `2333 .../platform;x/products/{pid}` + `2334`/`2335` 变体 | `;x` | 112 / 90 / 103 KB |
-| 品牌商品列表 | `pages/11/products/brand-shop` | 原样 | 116 KB |
-| 首页瀑布流 | `pages/32/home/main` | 原样 + 任意 `x-cp-s` | 137 KB |
-| 类目树 | `v3/categories/all` | 原样 | 176 KB |
-| 评论 | `v3/review/bestReview` | 原样 | 174 KB |
-| 推荐流(**不稳定**) | `endpoints/1/recommendation/feeds` | `;x` | 一次 581 KB,之后常 0 B |
+| PDP full fields (9/9) | `2333 .../platform;x/products/{pid}` + `2334`/`2335` variants | `;x` | 112 / 90 / 103 KB |
+| Brand product list | `pages/11/products/brand-shop` | literal | 116 KB |
+| Home waterfall feed | `pages/32/home/main` | literal + any `x-cp-s` | 137 KB |
+| Category tree | `v3/categories/all` | literal | 176 KB |
+| Reviews | `v3/review/bestReview` | literal | 174 KB |
+| Reco stream (**unstable**) | `endpoints/1/recommendation/feeds` | `;x` | 581 KB once, then often 0 B |
 
-**未打穿,按原因分四类:**
-1. **缺参数(12,最大一块)**:`152 search-filter`、`campaigns/*`、`link-categories/components/*`、
-   `option-list`、`products/components` 等——**门已开(200),是参数还原工作量,不是权限问题**。
-2. **空壳(10,返回 39 B `RET0000 성공` 无内容)**:nudge/popup 类(`10057/10099/12752/12786/13017/5553`),需 userId/state。
-3. **业务错(3,`RET9999`)**:`12602 trafficSplit`、`2338 option-list`、`v3/review/rating`。
-4. **完全没碰**:所有 **POST** 接口(搜索主接口/加购/埋点,`abtest/tracking`=405)、**登录态**(cart/wishlist/order/my-page)、
-   **需 `sid` 的首页宫格**、**搜索主链路**(`viewer/search` 仍 `RET9999`)、**分页**(`nextPageKey`/`continuationToken` 语义)。
+**Not cracked, by cause (4 classes):**
+1. **Missing params (12, the biggest block):** `152 search-filter`, `campaigns/*`, `link-categories/components/*`,
+   `option-list`, `products/components`, etc. — **the door is open (200); it's a parameter-reconstruction effort,
+   not a permission problem.**
+2. **Empty scaffold (10, returns 39 B `RET0000 성공` with no content):** nudge/popup types
+   (`10057/10099/12752/12786/13017/5553`), need userId/state.
+3. **Business error (3, `RET9999`):** `12602 trafficSplit`, `2338 option-list`, `v3/review/rating`.
+4. **Completely untouched:** all **POST** endpoints (search main / add-to-cart / telemetry,
+   `abtest/tracking`=405), **logged-in state** (cart/wishlist/order/my-page), the **sid-requiring home grid**,
+   the **search main link** (`viewer/search` still `RET9999`), and **pagination** (`nextPageKey` /
+   `continuationToken` semantics).
 
-**覆盖率实账(早期)**:语料可提取 **422** 条路径;静态清单 292 个 endpointId。
+**Coverage ledger (early):** the corpus yields **422** extractable paths; the static inventory has 292 endpointIds.
 
-### 全量扫描(2026-12-06, 281/285 ≈ 98.6% 覆盖)`[report]` + 审计修正 `[repro]`
+### Full scan (2026-12-06, 281/285 ≈ 98.6% coverage) `[report]` + audit correction `[repro]`
 
-全量扫 254 个未测端点后统计:`RET0000`>300B **20**(累计 32)、`RET0000`≤300B 空壳 91、`RET9999`(多为 POST/需登录)110、
-404 16、**403 仅 7**(其中 3 条 `;x` 可破)。**403 受阻比例 <2%** —— 再次印证"403 是个别现象,非普遍硬件门禁"。
+After scanning 254 untested endpoints: `RET0000` >300 B **20** (32 cumulative), `RET0000` ≤300 B scaffolds 91,
+`RET9999` (mostly POST/login-required) 110, 404 16, **403 only 7** (3 of which `;x` can break). **403-blocked
+share <2%** — again confirming "the 403 is a localized phenomenon, not a universal hardware gate."
 
-> **⚠️ 审计修正(2026-12-06 真机复验):"RET0000 且 >300 B = 有数据" 判据会把空脚手架误计为数据。**
-> 复验报告高亮的两条"弱登录态":
-> - `12940 /v3/members/wish-items-v2`(9 476 B)、`1257173 /frequent-bought-item/list`(9 549 B):未登录确 200 RET0000,
->   但 body **零商品实体**(无 productId/itemName/salesPrice/vendorItemId),只有 `revision`/`pageUUID`/`expiresAt`/
->   `nextPageKey:"false"` 等模板+分页元数据 ⇒ **空的个性化容器,不是数据泄露**。报告把它们列为"值得关注的弱登录态数据"**属误报**。
-> - 对照 `11068 /api/v2/viewer/live-home`(217 233 B):**129 个 productId + 129 vendorItemId,是真数据**。
+> **⚠️ Audit correction (2026-12-06 real-device re-check): the "RET0000 and >300 B = has data" criterion
+> miscounts empty scaffolds as data.** Two "weak-login-state" routes the report highlighted:
+> - `12940 /v3/members/wish-items-v2` (9,476 B), `1257173 /frequent-bought-item/list` (9,549 B): unauthenticated,
+>   they do 200 RET0000, but the body has **zero product entities** (no productId/itemName/salesPrice/vendorItemId),
+>   only `revision`/`pageUUID`/`expiresAt`/`nextPageKey:"false"` template + pagination metadata ⇒ **empty
+>   personalized container, not a data leak.** Listing them as "noteworthy weak-login-state data" was a **false
+>   positive**.
+> - Contrast `11068 /api/v2/viewer/live-home` (217,233 B): **129 productIds + 129 vendorItemIds, real data.**
 >
-> ⇒ **判据应改为"含真实商品/内容实体"(数 productId/实体数),而非字节数**。建议据此重审那 20/32 条"有数据"桶。
+> ⇒ **the criterion should be "contains real product/content entities" (count productId / entities), not byte
+> count.** The 20/32 "has data" bucket should be re-reviewed accordingly.
 
-**已复验为真数据的新面**:`11068 live-home`(217 KB,129 商品)。报告另列(未逐条复验)的真数据候选:直播族
-(`11065`/`125717`/`11069`)、评价(`12963 bestReview` 149 KB/`11072` preview)、旅行(`34` layout 74 KB)、模板(`12521` 126 KB)、
-搜索(`12994 autocomplete`/`12730 search-home/banner`/`12385 recommended-creators`)——均需按实体判据复核后再计入。
+**New surfaces re-verified as real data:** `11068 live-home` (217 KB, 129 products). Other real-data candidates
+the report lists (not each re-verified): the live family (`11065`/`125717`/`11069`), reviews (`12963 bestReview`
+149 KB / `11072` preview), travel (`34` layout 74 KB), templates (`12521` 126 KB), search
+(`12994 autocomplete` / `12730 search-home/banner` / `12385 recommended-creators`) — all to be re-checked against
+the entity criterion before counting.
 
-**准确口径(替代此前"PDP 全面打通"的说法)**:已确证 **PDP + brand-shop + home feed + 类目树 + 评论 +
-两个推荐流** 6 个面;两条准入机制(`;x` 路由绕过、`x-cp-s` 缺头/不验值)搞清;但**参数类/POST/登录/分页**
-均未动,覆盖率约 15%。
+**Accurate framing (replacing the earlier "PDP fully unlocked" phrasing):** confirmed **PDP + brand-shop +
+home feed + category tree + reviews + two reco streams** = 6 surfaces; the two admission mechanisms (`;x`
+routing bypass, `x-cp-s` missing-header/unverified-value) are understood; but **param classes / POST / login /
+pagination** are all untouched — coverage ≈15%.
 
-**下一步 ROI(按"已开门、只差参数"排序):**
-1. **搜索主链路 — ⚠️ 已探明(2026-12-06),低成本语料路见底,需 smali RE 或抓真实请求。**
-   - **主搜 `endpoints/12384/api/v1/viewer/search?q=<kw>`**:到达 app 但 **RET9999**(光给 `q` 不够,56 B 通用系统错、
-     无 `rand`,`;x` 不改变)。缺的参数/是否需 POST body 无法从错误体推断——需从 smali 挖搜索请求构造,或从真实
-     app 搜索流量抓一条完整请求。
-   - **`search-home`(pages/43)**:原样 403 → `;x` RET0002 `GenericPageResolver Not matched`——**又一条
-     GenericPageResolver 路由,`;x` 破不了**(同 link-categories)。
-   - **`seller/collection/search`(pages/29)**:200 RET0000 但 `entityList:[]`,缺 seller/collection 上下文。
-   - 语料里唯一现成的搜索实例是 `?q=나이키`(Nike),单独喂即 RET9999 ⇒ 搜索参数不像 PDP 能从上一层响应抄。
-2. ~~`pages/1/link-categories/components/{cid}`~~ **✗ 已查明(2026-12-06):`;x` 无解,别再投入。**
-   该路由走 **GenericPageResolver**,要求精确模板匹配**且不剥 matrix 参数**;原样命中网关黑名单→403,带
-   任意位置 `;x`→网关放行但后端报 `[GenericPageResolver] Not matched pageMapping pattern ... with
-   requestUri(...;x...)` → RET0002(4 个 `;x` 位置实测均如此)。`token`/`sid` 头都不改变结果。
-   **这修正了报告把它归为"门已开只差参数"**——它是"`;x` 破不了的 A 类"。其 home 响应里给出的替代入口
-   `endpoints/588/v2/category/navigator/browsing?componentId={cid}` 原样 200 RET0000,但对宫格组件 id
-   (如 114190)返回 `modules:[]` 空壳——588 要的是真实类目 id,非宫格组件 id,语料中无填好实例。
-3. ~~`option-list` / `campaigns`~~ **✅ 已验证(2026-12-06)**:**从 PDP 响应里抄参数打子文档**可行。
-   PDP(2333)body 内含 8 条 `2334`(每尺码一个,带完整 query)+ 1 条 `2335` handlebar + 1 条 `597` URI。
-   按原样优先协议实测:`597` 原样 200;`2334`/`2335` 原样 403 → 中间段 `;x` → **200 RET0000**
-   (104 KB / 17 KB)。抄全 8 尺码变体得完整**尺码×价格×库存**矩阵,`2335` 补齐 `seller`(FARFETCH)+ 配送。
-   数据落 [`data/pdp_9521960867_variants.jsonl`](../data/pdp_9521960867_variants.jsonl)(Nike AF1,227 000/356 000/-36%,
-   US 8–12,多码 `품절`、两码 `품절임박 1개 남음`)。**9/9 字段闭环**。
-4. POST 面:先从 smali 挖 `abtest/tracking` 的 body 形态,再批量试。
+**Next-step ROI (ordered by "door already open, only params missing"):**
+1. **Search main link — ⚠️ scoped (2026-12-06); the cheap-corpus path is exhausted, needs smali RE or a real request capture.**
+   - **Main search `endpoints/12384/api/v1/viewer/search?q=<kw>`**: reaches the app but **RET9999** (just `q`
+     isn't enough; 56 B generic system error, no `rand`, `;x` doesn't change it). The missing params / whether a
+     POST body is needed cannot be inferred from the error body — needs digging the search request construction
+     from smali, or capturing a full request from real app search traffic.
+   - **`search-home` (pages/43)**: literal 403 → `;x` RET0002 `GenericPageResolver Not matched` — **another
+     GenericPageResolver route, `;x` can't break it** (same as link-categories).
+   - **`seller/collection/search` (pages/29)**: 200 RET0000 but `entityList:[]`, missing seller/collection context.
+   - The only ready search instance in the corpus is `?q=나이키` (Nike); fed alone it's RET9999 ⇒ search params,
+     unlike PDP, can't be copied from the parent response.
+2. ~~`pages/1/link-categories/components/{cid}`~~ **✗ scoped (2026-12-06): `;x` has no solution, stop investing.**
+   This route uses **GenericPageResolver**, which requires exact template matching **and does not strip matrix
+   params**; literal hits the gateway blacklist → 403, with `;x` anywhere → gateway admits but backend reports
+   `[GenericPageResolver] Not matched pageMapping pattern ... with requestUri(...;x...)` → RET0002 (verified at
+   all 4 `;x` positions). Neither `token` nor `sid` headers change the result. **This corrects the report's
+   classing it as "door open, only params missing"** — it's "class A that `;x` can't break." The alternate
+   entry its home response gives, `endpoints/588/v2/category/navigator/browsing?componentId={cid}`, does 200
+   RET0000 literal, but for grid-component ids (e.g. 114190) returns a `modules:[]` scaffold — 588 wants a real
+   category id, not a grid-component id, and the corpus has no filled instance.
+3. ~~`option-list` / `campaigns`~~ **✅ verified (2026-12-06):** **copying params from the PDP response to hit
+   sub-docs works.** The PDP (2333) body contains 8 `2334` URLs (one per size, with full queries) + 1 `2335`
+   handlebar + 1 `597` URI. Per the literal-first protocol: `597` literal 200; `2334`/`2335` literal 403 →
+   mid-segment `;x` → **200 RET0000** (104 KB / 17 KB). Copying all 8 size variants yields the full
+   **size × price × stock** matrix, and `2335` fills in `seller` (FARFETCH) + shipping. Data landed in
+   [`data/pdp_9521960867_variants.jsonl`](../data/pdp_9521960867_variants.jsonl) (Nike AF1, 227,000/356,000/-36%,
+   US 8–12, several sizes `품절`, two `품절임박 1개 남음`). **9/9 fields closed.**
+4. POST surface: first dig the `abtest/tracking` body shape from smali, then batch-test.
 
 ---
 
-## 三、必须修正的既有结论
+## 3. Prior conclusions that must be corrected
 
-| 旧结论(`SECURITY-MODEL.md` 旧版 / 23 阶段交付) | 修订 |
+| Old conclusion (old `SECURITY-MODEL.md` / 23-stage deliverable) | Revision |
 |---|---|
-| "高价值路由 403 的根因 = Play Integrity `STRONG` + 硬件 Key Attestation,软件不可绕" | **归因错误**。同一真机(locked/green、无 STRONG 凭据)**零签名** + `;x` 即 200 ⇒ 403 由**路由模板匹配**决定,与设备可信度无关 |
-| "L6 是唯一封顶墙 / PDP 不可达" | L6 **不是**取数的墙;PDP **完全可达**,9/9 字段 |
-| "模拟器/改机拿不到 STRONG ⇒ 一律 403" | 403 与设备状态无关;真机不带 `;` 同样 403(app 自己亦然) |
-| `x-cp-s`/`X-Signature` 是准入前提 | 该前置过滤层可被 `;x` 整体旁路;brand-shop 本就不需要这两个头 |
+| "root cause of high-value-route 403 = Play Integrity `STRONG` + hardware Key Attestation, unbypassable in software" | **Attribution wrong.** The same real device (locked/green, no STRONG credential), **zero signature** + `;x`, 200s ⇒ the 403 is decided by **route-template matching**, unrelated to device trust |
+| "L6 is the only ceiling wall / PDP unreachable" | L6 is **not** the data-access wall; PDP is **fully reachable**, 9/9 fields |
+| "emulator/modified device can't get STRONG ⇒ always 403" | the 403 is unrelated to device state; a real device without `;` also 403s (so does the app itself) |
+| `x-cp-s`/`X-Signature` is an admission prerequisite | that pre-filter layer is bypassable wholesale via `;x`; brand-shop never needed those two headers |
 
-**仍然成立**:签名链逆向(`s1` 无密钥三段级联、`M=enc(A)‖seam‖enc(B)`、Unicorn 设备无关签名,
-见 `FINDINGS.md` / `SIGNING.md`)在**协议层**正确;`coupang-app` 描述符是真实硬要求(缺→401);
-KR 出口 IP 是真实硬要求(L2)。
+**Still holds:** the signing-chain reversal (`s1` keyless 3-stage cascade, `M=enc(A)‖seam‖enc(B)`, device-free
+Unicorn signing — see `FINDINGS.md` / `SIGNING.md`) is correct at the **protocol layer**; the `coupang-app`
+descriptor is a genuine hard requirement (missing → 401); a KR egress IP is a genuine hard requirement (L2).
 
-**报告口径**:把"取到数据"归因于**路由层缺陷**(模板匹配 vs 后端规范化不一致),把"签名/完整性"
-作为**协议逆向成果**单列。两者不可混为一谈——否则"去掉签名还能不能通"一问即崩(本次证明:能)。
-
----
-
-## 四、给防御方的修复建议(本研究的正面价值)
-
-1. **路由准入必须在规范化之后做**:`;matrix`、`//`、`/./`、尾斜杠、大小写先归一,再与模板匹配。
-   当前实现"先匹配未规范化原始串、后由后端规范化路由",这是缺口。
-2. 准入判定基于**解析后的路由 ID**(endpointId + 资源 id),而非原始 path 字符串。
-3. 对同一资源的多重拼写做一致性 fuzz(`;` / `%2f` / 大小写 / 重复斜杠),纳入 WAF 回归。
-4. 若要按设备可信度分档,判定依据应来自**令牌里的 attestation**,而非路径白名单。
+**Reporting framing:** attribute "got the data" to the **routing-layer defect** (template matching vs backend
+normalization mismatch), and list "signature/integrity" separately as a **protocol-RE result**. The two must
+not be conflated — otherwise the question "can you still get through without the signature?" collapses the story
+(this repro proves: yes).
 
 ---
 
-## 五、运营脆弱性(进攻侧)
+## 4. Remediation advice for defenders (the positive value of this research)
 
-此绕过是**一次网关归一化配置修复之隔的命**:上述修复任意一条上线即关闭。任何依赖 `platform;x`
-取数的采集管线**必须显式标注此风险**,并保留"回落到合规签名链"的能力(签名链逆向已闭合,可作为
-归一化修复后的后备路径)。
+1. **Route admission must happen after normalization:** normalize `;matrix`, `//`, `/./`, trailing slash,
+   case first, then match against templates. The current implementation "matches the un-normalized raw string
+   first, then the backend normalizes and routes" — that's the gap.
+2. Base the admission decision on the **parsed route ID** (endpointId + resource id), not the raw path string.
+3. Fuzz multiple spellings of the same resource for consistency (`;` / `%2f` / case / repeated slashes), and add
+   it to WAF regression.
+4. If you must gate by device trust, base the decision on the **attestation inside the token**, not a path
+   whitelist.
 
 ---
 
-## 六、连接方式(探针机 → 远端真机 adb)
+## 5. Operational fragility (offensive side)
+
+This bypass is **one gateway-normalization config fix away from death**: any one of the fixes above closes it on
+deploy. Any collection pipeline relying on `platform;x` for data **must flag this risk explicitly** and keep the
+ability to "fall back to the compliant signing chain" (the signing-chain reversal is closed and can serve as the
+fallback path after a normalization fix).
+
+---
+
+## 6. Connection setup (probe machine → remote real-device adb)
 
 ```bash
-# 远端 localhost:1 即 adbd 入口(该平台把 adb 挂在 1 端口);SSH 仅允许端口转发
+# the remote localhost:1 is the adbd entry (this platform exposes adb on port 1); SSH allows port-forward only
 ssh -oServerAliveInterval=10 -oServerAliveCountMax=6 -oExitOnForwardFailure=yes \
     -p 1824 s@HOST -Nf -L 57207:localhost:1
 adb connect localhost:57207 && adb -s localhost:57207 shell getprop ro.product.model
 ```
 
-隧道空闲易断,需自愈重连循环(建隧道→`adb connect`,检测 57207 监听缺失即重建)。
-```
+The tunnel drops when idle, so a self-healing reconnect loop is needed (build tunnel → `adb connect`, rebuild
+when it detects 57207 is no longer listening).

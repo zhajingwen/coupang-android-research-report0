@@ -1,5 +1,7 @@
 # Coupang Offensive Security Take-Home — Product & Deals Collection
 
+> **English** | [中文](README.zh-CN.md)
+
 Reverse-engineering analysis + a runnable proof-of-concept collector for Coupang's
 product/promotion data, built against the Android app `com.coupang.mobile` 9.5.1.
 
@@ -14,8 +16,8 @@ product/promotion data, built against the Android app `com.coupang.mobile` 9.5.1
 
 - **Crypto + protocol layers fully reproduced:** Akamai TLS fingerprint, keyless `X-Signature` (17/17 match, reproduced offline), native `x-cp-s` token, guest session `sid`.
 - **`x-cp-s` `s1` reproduced device-free end-to-end** (`home/main` route, 16/16, `SHA256(M)==s1`): keyless; the `enc` core runs in a Unicorn emulation of the shipped `.so` — no device, no keystore, no network.
-- **7 of 9 target fields collected with no login** via the `brand-shop` modular route.
-- **The remaining wall is hardware, not software:** high-value routes (PDP / search) require **Play Integrity `STRONG` + hardware Key Attestation**. This is characterized precisely (see docs) rather than bypassed.
+- **7 of 9 target fields collected with no login** via the `brand-shop` modular route; the `brand-shop` surface remains the cleanest *structured* list and the basis of the PoC.
+- **High-value routes (PDP / search) are reachable — the gate is an L5 routing flaw, not a hardware wall.** The PDP 403 was re-investigated on a real Play-certified device (PKB110, 2026-12-06) and is **not** Play Integrity `STRONG`: it is an **L5 gateway path-template matching defect** — inserting a `;x` / `;matrix` mid-segment flips 403→200 with **zero signature and a non-matching device**. PDP then yields all 9 fields (incl. `seller`). Read endpoints do not verify the `x-cp-s` cryptographic value (even a corrupted `s1` returns 200). Real data confirmed on 6 surfaces; honest real coverage ≈15% (params / POST / login / pagination untouched). See `docs/PDP-ROUTING-BYPASS.md`.
 
 ---
 
@@ -158,9 +160,14 @@ coupang-android-research-report/
 ## What is and isn't collected
 | | Fields | Source |
 |---|---|---|
-| ✅ anonymous | productId, name, options, brand, category, listPrice, salePrice, discountPct | brand-shop route + crawl context |
-| 🔴 gated | seller | PDP (endpoint 2333) — behind Play Integrity `STRONG` |
+| ✅ anonymous (structured) | productId, name, options, brand, category, listPrice, salePrice, discountPct | brand-shop route + crawl context |
+| ✅ via routing bypass | seller (+ full PDP detail) | PDP (endpoint 2333) reached with a `;x` mid-segment — zero signature, device-independent |
 
-The missing `seller` is an **access-control boundary** (device integrity), not a parsing
-or pipeline failure — the one-pager explains the sustainable way to reach it with
-legitimate hardware.
+`seller` lives only on the PDP route, which originally returned 403. That 403 is **not**
+a device-integrity boundary: it is an **L5 gateway path-template matching defect** — a
+`;x` / `;matrix` mid-segment on the SDP-platform routes flips 403→200, so PDP is
+reachable with no valid signature and a non-matching device descriptor, yielding all 9
+fields. See `docs/PDP-ROUTING-BYPASS.md` for the real-device (PKB110, 2026-12-06)
+reproduction, the honest coverage accounting (≈15% real; params / POST / login /
+pagination untouched; some `GenericPageResolver` routes are `;x`-immune), and the
+defender-side remediation.

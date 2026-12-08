@@ -1,5 +1,7 @@
 # `enc` oracle — dynamic reverse-engineering of the s1 byte encoder
 
+> **English** | [中文](README.zh-CN.md)
+
 Static decompilers (Ghidra 12.2, rizin) are defeated by hardened OLLVM on
 `libcdssdk.so` (`fcn @ +0x127d2c`: 4772 B, `realsz 88`, runtime-computed call
 targets). This directory holds the **dynamic** tooling that reverse-engineered the
@@ -20,8 +22,16 @@ multi-round, data-dependent byte transform**:
 
 No embedded key (proven by the oracle). **No algebraic shortcut**: disproven as a
 stateless SBOX, rank/sort code, value-shift-invariant map, and multiset/permutation-
-equivariant map. `enc`'s input is a 4th internal hash, *not* any of the three hooked
-SHA-256 calls — the input-derivation chain is the remaining open step.
+equivariant map.
+
+> **Status update.** The input-derivation chain is **no longer open — it is fully
+> cracked in pure Python** (`enc_input.py`): the apparent "4th hash" is not a hash at
+> all (input A = `nz(SHA256(path)^0xbf ^ repeat4(ASCII(c3-tail-4-digits)))`; input B =
+> `nzxor(SHA256(partial)[i], SHA256(partial)[31])`). And `enc` itself now runs
+> **device-free** in a Unicorn emulation of the shipped `.so` (`enc_full.py`), so `s1`
+> is reproduced end-to-end without a device — `home/main` 16/16. See `ROUNDS.md`,
+> `../../../FINDINGS.md`, and `../../../docs/HOME-MAIN-BREAKTHROUGH.md §8`. The sections
+> below describe the original dynamic oracle that got us there.
 
 ## Files
 

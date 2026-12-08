@@ -1,5 +1,7 @@
 # Grabbing the one-time device credentials
 
+> **English** | [中文](grab_credential.zh-CN.md)
+
 `crawler/live_headers.py` / `crawler/live_fetch.py` mint a complete, server-valid
 header set **in pure Python** (the `s1` core runs device-free under Unicorn on the
 shipped `libcdssdk.so`). Everything in the signature is generated from code *except*

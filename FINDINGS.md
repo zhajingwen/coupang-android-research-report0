@@ -1,60 +1,76 @@
-# Coupang `x-cp-s` 令牌逆向 — 成果汇总
+# Coupang `x-cp-s` token reverse-engineering — findings summary
 
-**目标**:逆向 Coupang Android app(`com.coupang.mobile` 9.5.1)`x-cp-s` 请求头里的 `s1` 签名,
-实现**纯 Python**生成。原生实现位于 `libcdssdk.so`(ARM64,OLLVM 控制流平坦化 + 字符串加密 + stripped)。
+> **English** | [中文](FINDINGS.zh-CN.md)
 
-**环境**:emulator-5554;Frida 17.27.5(frida-compile 打包 frida-java-bridge);rizin 反汇编。
+**Goal:** reverse the `s1` signature inside the Coupang Android app's (`com.coupang.mobile`
+9.5.1) `x-cp-s` request header and reproduce it in **pure Python**. The native
+implementation lives in `libcdssdk.so` (ARM64, OLLVM control-flow flattening + string
+encryption + stripped).
 
----
-
-> **范围提醒 (2026-12-06):** 本文档是**协议层签名逆向**成果。**读取商品数据(PDP/推荐流等)并不依赖签名**
-> ——这些路由的 403 是 **L5 网关路径模板匹配缺陷**(中间段加 `;matrix` 即 403→200,零签名、设备无关),
-> 与此处签名逆向是**正交**的两件事。详见 [`docs/PDP-ROUTING-BYPASS.md`](docs/PDP-ROUTING-BYPASS.md)。
-> 两者不可混为一谈:签名链是协议逆向成果;取数能力来自路由缺陷(一次网关归一化修复即关闭)。
-
-## 一句话结论
-
-**`s1` 是无密钥的三段 SHA-256 级联,只依赖公开请求数据——与设备密钥 / keystore / ECDH / AES-GCM 无关。**
-这推翻了交付文档此前"s1 是设备绑定"的旧假设。`s1` 的整个算法结构已 100% 逆清,除 `enc` 这一个
-字节变换(已有设备 oracle)外,每一环都已复现为纯 Python 并逐字节验证。
-
-**线上有效性(非仅 fixture 匹配)**:离线铸出的 `x-cp-s`+`X-Signature` 被 Coupang 网关接受。
-`crawler/live_fetch.py` 从一条抓包提取 5 个一次性凭证(`pcid/c4/c7/s6/coupang-app`)后,对
-**任意 path** 现场铸全新 token——原 `home/main`、手改 `&curPage=4`、服务端 `nextUrl` 翻页实测
-均 **HTTP 200 RET0000**(2026-12-05,经 KR 代理)。详见 `docs/ENDPOINT-LIVE-TEST.md` 与
-`tools/grab_credential.md`。`pcid` 精确位置 = `coupang-app.split('|')[12]`(数字串)。
+**Environment:** emulator-5554; Frida 17.27.5 (frida-compile bundling frida-java-bridge);
+rizin for disassembly.
 
 ---
 
-## `s1` 完整结构(全部逆清)
+> **Scope note (2026-12-06):** this document is the **protocol-layer signing** result.
+> **Reading product data (PDP / recommendation streams / …) does NOT depend on signing** —
+> the 403 on those routes is an **L5 gateway path-template matching defect** (adding a
+> `;matrix` mid-segment turns 403→200, zero signature, device-independent), which is
+> **orthogonal** to the signing work here. See [`docs/PDP-ROUTING-BYPASS.md`](docs/PDP-ROUTING-BYPASS.md).
+> Do not conflate the two: the signing chain is a protocol-RE result; data reach comes
+> from the routing defect (closed by a single gateway-normalization fix).
+
+## One-line conclusion
+
+**`s1` is a keyless 3-stage SHA-256 cascade over public request data only — no device
+key / keystore / ECDH / AES-GCM.** This overturns the deliverables' earlier "s1 is
+device-bound" assumption. The entire `s1` algorithm structure is 100% reversed; every
+link except the single `enc` byte transform (which has a device/emulator oracle) is
+reproduced in pure Python and verified byte-exact.
+
+**Live validity (not just fixture matching):** offline-minted `x-cp-s`+`X-Signature` are
+accepted by the Coupang gateway. After extracting 5 one-time credentials
+(`pcid/c4/c7/s6/coupang-app`) from one capture, `crawler/live_fetch.py` mints fresh
+tokens for **any path** on the fly — the original `home/main`, a hand-edited `&curPage=4`,
+and server-driven `nextUrl` pagination all returned **HTTP 200 RET0000** (2026-12-05, via
+KR proxy). See [`docs/ENDPOINT-LIVE-TEST.md`](docs/ENDPOINT-LIVE-TEST.md) and
+[`tools/grab_credential.md`](tools/grab_credential.md). `pcid`'s exact position =
+`coupang-app.split('|')[12]` (a digit string).
+
+---
+
+## Full `s1` structure (all reversed)
 
 ```
 s1   = SHA256(M)
-M    = enc(A)[32] ‖ seam[6] ‖ enc(B)[32]          # 70 字节
-seam = [encB[2], encB[2]^0x07] + CRC32_le(enc(A) ‖ enc(B))
-A    = enc_input_A(path, c3)                        # 纯 Python ✅
-B    = enc_input_B(partial)                         # 纯 Python ✅
-enc  = 设备无关复现 ✅（Unicorn 仿真 shipped .so，见 enc_full.py；前缀 10 轮已纯 Python 移植，
-       数据相关尾部仍在仿真内执行——纯 Python 字节级移植为可选优化，非离线签名前提）
+M    = enc(A)[32] ‖ seam[6] ‖ enc(B)[32]          # 70 bytes
+seam = [encB[2], encB[3] ^ (len(path) ^ 0x0d)] + CRC32_le(enc(A) ‖ enc(B))
+A    = enc_input_A(path, c3)                        # pure Python ✅
+B    = enc_input_B(partial)                         # pure Python ✅
+enc  = device-free reproduction ✅ (Unicorn emulation of the shipped .so, see enc_full.py;
+       the 10-round prefix is ported to pure Python, the data-dependent tail still runs
+       inside the emulation — a byte-exact pure-Python tail port is an optional nicety,
+       not a prerequisite for offline signing)
 ```
 
-无设备密钥、无设备随机。`c4/c7/s6` 是设备 provision 值但**不参与** `s1`。
+No device key, no device randomness. `c4/c7/s6` are device-provisioned values but do
+**not** participate in `s1`.
 
 ---
 
-## 各组件状态与证据
+## Per-component status & evidence
 
-| 组件 | 规则 | 验证 | 交付物 |
+| Component | Rule | Verification | Deliverable |
 |---|---|---|---|
-| **级联结构** | `s1=SHA256(M)`,`M=enc(A)‖seam‖enc(B)` | SHA256(M)==s1 14/14 | `crawler/s1_cascade.py` |
-| **enc 输入 A** | `nz((SHA256(path)^0xbf) ^ repeat4(ASCII(c3末4位)))` | 逐字节 2/2 离线 + 6/6 live | `enc_oracle/enc_input.py` |
-| **enc 输入 B** | `s1o=SHA256(partial)`;`encB[i]=nzxor(s1o[i],s1o[31])` | 9/9 live + 3/3 自测 | `enc_oracle/enc_input.py` |
-| **6 字节 seam** | `[encB[2], encB[2]^0x07] + CRC32_le(encA‖encB)` | 6/6 | `enc_oracle/s1_assemble.py` |
-| **组装 + SHA** | M 拼装 → SHA256 重建 s1 | 从真实 enc 输出重建 s1 1/1 | `enc_oracle/s1_assemble.py` |
-| **enc 前缀(10 轮)** | 见下 | 60/60 live + 12/12 离线 | `enc_oracle/enc_prefix.py` |
-| **enc 尾部** | 5 趟值合并归约(见下) | 结构完全逆清;pass 1 闭式 31/32×3 | `enc_oracle/ROUNDS.md` |
+| **Cascade structure** | `s1=SHA256(M)`, `M=enc(A)‖seam‖enc(B)` | SHA256(M)==s1 14/14 | `crawler/s1_cascade.py` |
+| **enc input A** | `nz((SHA256(path)^0xbf) ^ repeat4(ASCII(c3 last 4 digits)))` | byte-exact 2/2 offline + 6/6 live | `enc_oracle/enc_input.py` |
+| **enc input B** | `s1o=SHA256(partial)`; `encB[i]=nzxor(s1o[i],s1o[31])` | 9/9 live + 3/3 self-test | `enc_oracle/enc_input.py` |
+| **6-byte seam** | `[encB[2], encB[3]^(len(path)^0x0d)] + CRC32_le(encA‖encB)` (the old `encB[2]^0x07` was a len-10 path coincidence) | 6/6 | `enc_oracle/s1_assemble.py` |
+| **Assembly + SHA** | assemble M → SHA256 rebuilds s1 | rebuild s1 from real enc outputs 1/1 | `enc_oracle/s1_assemble.py` |
+| **enc prefix (10 rounds)** | see below | 60/60 live + 12/12 offline | `enc_oracle/enc_prefix.py` |
+| **enc tail** | 5-pass value-coalescing reduction (see below) | structure fully reversed; pass 1 closed-form 31/32×3 | `enc_oracle/ROUNDS.md` |
 
-**运行自测**(均通过):
+**Run the self-tests** (all pass):
 ```
 python3 -I enc_oracle/enc_input.py    # 3/3
 python3 -I enc_oracle/s1_assemble.py  # 1/1
@@ -63,80 +79,100 @@ python3 -I enc_oracle/enc_prefix.py   # 12/12
 
 ---
 
-## 关键逆向方法(可复用)
+## Key RE methodology (reusable)
 
-1. **定位 SHA 核心**:SDK 自混淆(2287 个运行时解密串),SHA-256 常量表无静态 adrp 引用。
-   用 Frida `MemoryAccessMonitor` **监控 K 表内存页**捕获 SHA256 核心(`fcn.00165e78`),
-   按 threadId 分组 hook 还原三段级联。
-2. **enc 的选择明文 oracle**:hook `0x15e834`(输入填完、轮开始前)覆写缓冲为构造输入,
-   在 `0x127d28` 读 enc 输出 → 确定性 oracle,用于逐轮对拍。
-3. **"第 4 个哈希"其实不是哈希**:enc 输入 A 的生产者是 OLLVM 平坦化字节循环 `0x1630b8`,
-   解码为 `dst[i]=nz(src0[i]^src2[i&3])`(4 字节密钥广播),密钥 = **c3 毫秒时间戳的末 4 位数字(ASCII)**。
-4. **尾部净效果隔离**:Stalker 全写轨迹(3232 写)发现**只有 ~40 个写真正改变 32 字节缓冲**,
-   其余是临时缓冲 scratch → 尾部真实变换是固定 5 趟流水线。
+1. **Locate the SHA core:** the SDK self-obfuscates (2287 runtime-decrypted strings) and
+   the SHA-256 constant table has no static `adrp` reference. Use Frida
+   `MemoryAccessMonitor` to **watch the K-table memory page** to catch the SHA256 core
+   (`fcn.00165e78`), then hook per-threadId to recover the 3-stage cascade.
+2. **enc's chosen-plaintext oracle:** hook `0x15e834` (input filled, before rounds begin)
+   to overwrite the buffer with a chosen input, read `enc` output at `0x127d28` →
+   deterministic oracle for round-by-round diffing.
+3. **The "4th hash" isn't a hash:** enc input A's producer is the OLLVM-flattened byte
+   loop `0x1630b8`, decoded to `dst[i]=nz(src0[i]^src2[i&3])` (a 4-byte key broadcast);
+   the key = **the last 4 digits (ASCII) of the c3 ms timestamp**.
+4. **Isolating the tail's net effect:** a full Stalker write trace (3232 writes) found
+   **only ~40 writes actually mutate the 32-byte buffer** — the rest are scratch on temp
+   buffers → the tail's real transform is a fixed 5-pass pipeline.
 
 ---
 
-## `enc` 前缀(10 轮,已完全移植)
+## `enc` prefix (10 rounds, fully ported)
 
-每轮后有 **no-zero 规则 `if b==0: b=1`**(这正是 s1 各段永不含 0 字节的原因):
+A **no-zero rule `if b==0: b=1`** is applied after every round (this is why no `s1`
+segment ever contains a 0 byte):
 
-| # | 操作 |
+| # | Operation |
 |---|---|
 | 0 | swap bytes[0]↔bytes[31] |
-| 1 | `s[i] ^= K1[i]`(固定密钥) |
-| 2 | `s[i] ^= K2[i]`(00..1f 斜坡) |
-| 3 | `s[i] = S1[s[i]]`(位置无关 SBOX) |
-| 4 | `s[i] = s[i] ^ s[i-1]`(XOR 扩散链) |
-| 5 | `s[i] = (s[i]+s[i-1])&0xff`(ADD 扩散链) |
-| 6 | 相邻对交换 0↔1,2↔3,… |
-| 7 | `s[i] = S2[s[i]]`(位置无关 SBOX) |
+| 1 | `s[i] ^= K1[i]` (fixed key) |
+| 2 | `s[i] ^= K2[i]` (00..1f ramp) |
+| 3 | `s[i] = S1[s[i]]` (position-independent SBOX) |
+| 4 | `s[i] = s[i] ^ s[i-1]` (XOR diffusion chain) |
+| 5 | `s[i] = (s[i]+s[i-1])&0xff` (ADD diffusion chain) |
+| 6 | swap adjacent pairs 0↔1, 2↔3, … |
+| 7 | `s[i] = S2[s[i]]` (position-independent SBOX) |
 | 8 | `s[i] ^= 0xff` |
-| 9 | `s[i] = (s[i]+FIB[i])&0xff`(斐波那契 mod256) |
+| 9 | `s[i] = (s[i]+FIB[i])&0xff` (Fibonacci mod 256) |
 
-常量/表见 `enc_oracle/decoded_params.json`。
+Constants/tables in `enc_oracle/decoded_params.json`.
 
 ---
 
-## `enc` 尾部(结构完全逆清,字节级移植进行中)
+## `enc` tail (structure fully reversed, byte-exact port in progress)
 
-尾部是一条**单调的"值合并"归约**,对 32 字节缓冲每趟减少不同值个数:**32 → 22 → 12 → 6 → 4**。
+The tail is a **monotone "value-coalescing" reduction**, lowering the distinct-value
+count of the 32-byte buffer each pass: **32 → 22 → 12 → 6 → 4**.
 
-| 趟 | PC | 操作 | 状态 |
+| Pass | PC | Operation | Status |
 |---|---|---|---|
-| pm_in | — | D 的 byte30↔31 swap | ✅ |
-| **pass 1** | `0x1618f8` | `new[i]=max_signed(x[i],x[i+1])`(前向邻居带符号 pairwise-max) | ✅ **闭式,31/32×3 验证** |
-| pass 2 | `0x162450` | 全局 sort/gather + coalesce | ⬜ |
-| pass 3 | `0x160414` | run-fill 游程平滑(`buf[dst]=buf[src]` 索引传播) | ⬜ |
-| pass 4 | `0x162be0` | 缩减 relabel → 4 值 | ⬜ |
-| — | — | 字面量 0x06 填充 + CRC32 | — |
+| pm_in | — | swap bytes[30]↔[31] of D | ✅ |
+| **pass 1** | `0x1618f8` | `new[i]=max_signed(x[i],x[i+1])` (forward signed pairwise-max) | ✅ **closed form, 31/32×3 verified** |
+| pass 2 | `0x162450` | global sort/gather + coalesce | ⬜ |
+| pass 3 | `0x160414` | run-fill smoothing (`buf[dst]=buf[src]` index propagation) | ⬜ |
+| pass 4 | `0x162be0` | reducing relabel → 4 values | ⬜ |
+| — | — | literal 0x06 fill + CRC32 | — |
 
-- pass 1 是干净的局部闭式(已攻破)。
-- **pass 2-4 绑定在一台 OLLVM 反转-排序全局机器**上(`0x162cd8` 的 `buf[i]⇄buf[N-1-i]` ~185 次 +
-  8 路重定位跳表 `0x363420`)。scratch 缓冲被确认是**固定掩码**(`06 18 60 80` 2-bit 窗口),不随输入变。
-- 完整字节级移植 = 精确复现这台确定性排序网络的比较-交换序列 → 下一步用 tracer 抓其 (i,j) 对重建置换。
+- Pass 1 is a clean local closed form (cracked).
+- **Passes 2-4 are bound to one OLLVM reversal-sort global machine** (`0x162cd8`'s
+  `buf[i]⇄buf[N-1-i]` ~185 times + the 8-way relocated jump table `0x363420`). The
+  scratch buffer is confirmed a **fixed mask** (`06 18 60 80` 2-bit windows),
+  input-independent.
+- A full byte-exact port = exactly reproducing that deterministic sort network's
+  compare-exchange sequence → next step is a tracer to capture its (i,j) pairs and rebuild
+  the permutation.
 
-**签名路径(已闭合,设备无关)**:`enc` 跑在 **Unicorn 对 shipped `.so` 的仿真**(`enc_full.py`,
-无需设备、无需 Frida)+ 输入/seam/组装/SHA 全纯 Python = **端到端 `s1` 生成器,完全脱离设备**。
-对 `home/main` 路由 `SHA256(M)==s1` **16/16**(`crawler/verify_s1_e2e.py`)。此前卡住的 `enc(B)`
-"~21% 差 1 字节"残留,查明为 oracle **提取点 bug**(Unicorn 写钩子在 store 提交前读取,漏掉最后一次
-写入),一行修复——**非**算法缺口、**非**设备绑定。详见 `docs/HOME-MAIN-BREAKTHROUGH.md §8`。
-纯 Python 字节级移植尾部(连 `.so` 也不要)现为可选优化,不在关键路径上。
-
----
-
-## 面试可强调的点
-
-1. **推翻错误模型**:实测证明 s1 无设备密钥,只依赖公开请求数据(path、c3 时间戳、c1..c8 partial)。
-2. **攻破混淆**:在 OLLVM 平坦化 + 字符串加密 + stripped 的二进制上,用动态内存监控定位无静态引用的
-   SHA 核心,用选择明文 oracle 逐轮对拍还原 enc 前缀与两个输入生产者。
-3. **"第 4 个哈希"的误导**:看似哈希的 enc 输入实为时间戳末 4 位广播 + 自身哈希末字节广播,
-   避免了在错误方向上浪费时间。
-4. **尾部的结构性刻画**:即便未完全移植,已把一个 3200+ 写的混淆尾部收敛为 5 趟可命名的值合并归约 +
-   一台排序机器,pass 1 给出闭式。
+**Signing path (closed, device-free):** `enc` runs in a **Unicorn emulation of the
+shipped `.so`** (`enc_full.py`, no device, no Frida) + inputs/seam/assembly/SHA all pure
+Python = **an end-to-end `s1` generator, fully off-device**. For the `home/main` route
+`SHA256(M)==s1` is **16/16** (`crawler/verify_s1_e2e.py`). The earlier `enc(B)` "~21%
+off-by-one byte" residual was diagnosed as an oracle **extraction-point bug** (the Unicorn
+write-hook read before the store committed, missing the last write) — a one-line fix,
+**not** an algorithm gap and **not** device-bound. See
+[`docs/HOME-MAIN-BREAKTHROUGH.md`](docs/HOME-MAIN-BREAKTHROUGH.md) §8. A pure-Python
+byte-exact tail port (dropping even the `.so`) is now an optional nicety, off the critical
+path.
 
 ---
 
-*证据/轨迹:`enc_oracle/ROUNDS.md`(完整逆向日志)、`*.json`(live 捕获轨迹)、
-`enc_oracle/*.py`(纯 Python 交付 + 自测)。原始设备标识(FCM token、UUID、sid、raw partial)
-均未写入交付文件;只提交派生/哈希数据。*
+## Interview talking points
+
+1. **Overturned a wrong model:** live testing proved `s1` has no device key and depends
+   only on public request data (path, c3 timestamp, c1..c8 partial).
+2. **Broke the obfuscation:** on an OLLVM-flattened + string-encrypted + stripped binary,
+   used dynamic memory monitoring to locate the statically-unreferenced SHA core, and a
+   chosen-plaintext oracle to recover the enc prefix and both input producers by
+   round-by-round diffing.
+3. **The "4th hash" misdirection:** the hash-looking enc input was actually a timestamp
+   last-4-digits broadcast + a self-hash last-byte broadcast — recognizing this avoided
+   wasting time in the wrong direction.
+4. **Structural characterization of the tail:** even unported, a 3200+-write obfuscated
+   tail was reduced to 5 nameable value-coalescing passes + one sort machine, with a
+   closed form for pass 1.
+
+---
+
+*Evidence/traces: `enc_oracle/ROUNDS.md` (full reversing log), `*.json` (live capture
+traces), `enc_oracle/*.py` (pure-Python deliverables + self-tests). Raw device
+identifiers (FCM token, UUIDs, sid, raw partial) are never written to deliverable files;
+only derived/hashed data is committed.*

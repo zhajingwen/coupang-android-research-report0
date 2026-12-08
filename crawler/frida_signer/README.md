@@ -1,5 +1,7 @@
 # frida_signer — host-side x-cp-s via in-process native call
 
+> **English** | [中文](README.zh-CN.md)
+
 Two Frida tools, both built on the key enabler: **frida 17 dropped the built-in Java
 bridge, so the agents are built with `frida-compile` bundling `frida-java-bridge`**
 (prebuilt `*.compiled.js` are checked in — no npm needed to run).
@@ -15,8 +17,11 @@ python3 frida_sign.py /v3/intro
 ## 2. capture_dss.js  — the analysis harness (how s1 was pinned down)
 Hooks the exact Java→native boundary `DeviceSecuritySdk.s(headers, partialToken, ts,
 …) -> "code|x-cp-s"`. The native side adds c9/s3/s1. Capturing (input→output) pairs is
-what let us prove s1 is a keyed, nonced SHA-256 construction (see ../../docs/SIGNING.md
-§2d). Build: `frida-compile capture_dss.js -o capture_dss.compiled.js`.
+what let us prove s1 is a **keyless 3-stage SHA-256 cascade** over public request data
+(no device key / keystore / ECDH; the earlier "keyed, nonced" guess was disproven — see
+../../docs/SIGNING.md §2d and ../../FINDINGS.md). `s1` is now reproduced device-free
+end-to-end (`home/main` 16/16), so this Frida signer is only an alternative backend.
+Build: `frida-compile capture_dss.js -o capture_dss.compiled.js`.
 
 > Captured `headers` contain live device identifiers (FCM token, device UUIDs) — the
 > raw pairs are sensitive and intentionally NOT committed.
